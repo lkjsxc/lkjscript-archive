@@ -158,6 +158,61 @@ fn no_strict(s: &[i64]) -> i64 {
     42i64
 }
 
+fn guard_local_loop() -> i64 {
+    let a = [42i64; 4];
+    let s = a.as_slice();
+    loop {
+        if s.len() < 4usize { return 42i64; }
+        return s[3];
+    }
+}
+fn no_loan(mut s: &[i64], other: &[i64]) -> i64 {
+    if s.len() >= 4usize {
+        { let loan = &mut s; *loan = other; }
+        return s[3];
+    }
+    42i64
+}
+fn no_capture(s: &[i64]) -> i64 {
+    let mut len = s.len();
+    {
+        let mut action = || { len = 4usize; 0i64 };
+        let _ = action();
+    }
+    if len >= 4usize { return s[3]; }
+    42i64
+}
+fn no_strict_max(s: &[i64]) -> i64 {
+    if s.len() > 18446744073709551615usize { return s[3]; }
+    42i64
+}
+fn no_subview_guard(s: &[i64]) -> i64 {
+    let sub = &s[0usize..4usize];
+    if sub.len() >= 4usize { return sub[3]; }
+    42i64
+}
+fn no_copy_after_guard(s: &[i64]) -> i64 {
+    if s.len() >= 4usize {
+        let other = s;
+        return other[3];
+    }
+    42i64
+}
+fn no_projected_length(s: &[i64]) -> i64 {
+    let reference = &s;
+    if reference.len() >= 4usize { return s[3]; }
+    42i64
+}
+fn no_index_chain(s: &[[i64; 4]]) -> i64 {
+    if s.len() >= 4usize { return s[3][0]; }
+    42i64
+}
+fn forged() -> usize { 4usize }
+fn no_forged_call(s: &[i64]) -> i64 {
+    if forged() >= 4usize { return s[3]; }
+    42i64
+}
+
 fn trap_boundary() -> i64 { no_boundary(&[42i64; 4]) }
 fn trap_empty() -> i64 { no_empty(&[0i64; 0]) }
 fn trap_max() -> i64 { no_max(&[42i64; 4]) }
@@ -171,17 +226,26 @@ fn trap_inverted() -> i64 { no_inverted(&[42i64]) }
 fn trap_overwrite() -> i64 { no_overwrite(&[42i64]) }
 fn trap_forged_length() -> i64 { no_forged_length(&[42i64]) }
 
+fn trap_loan() -> i64 { no_loan(&[42i64; 4], &[42i64]) }
+fn trap_capture() -> i64 { no_capture(&[42i64]) }
+fn trap_forged_call() -> i64 { no_forged_call(&[42i64]) }
+
 fn all() -> i64 {
     let a = [42i64; 8];
     let s = a.as_slice();
     let short = [42i64];
+    let second = [42i64; 2];
+    let nested = [[42i64; 4]; 4];
     let mut sum = guard_true(s) + guard_false(s) + guard_reversed_true(s) + guard_reversed_false(s);
     sum += guard_stronger(s) + guard_merge(s, true) + guard_copy(s) + guard_loop(s);
-    sum += guard_multiple(s, s) + guard_local() + guard_descriptor_copy(s) + guard_borrow_index(s);
+    sum += guard_multiple(s, second.as_slice()) + guard_local() + guard_descriptor_copy(s) + guard_borrow_index(s);
     sum += no_boundary(s) + no_empty(s) + no_max(short.as_slice()) + no_dynamic(s, 3usize);
     sum += no_vec(vec![42i64, 42i64, 42i64, 42i64, 42i64]) + no_subview(short.as_slice()) + no_reassign(s, s) + no_other(s, s);
     sum += no_one_merge(s, false) + no_prior_iteration(s) + no_implicit_backedge(s) + no_post_loop(s);
     sum += no_inverted(s) + no_overwrite(s) + no_forged_length(s) + no_projection(&s) + no_strict(s);
-    if sum == 29i64 * 42i64 { 42i64 } else { 0i64 }
+    sum += guard_local_loop() + guard_merge(s, false);
+    sum += no_loan(s, s) + no_capture(s) + no_strict_max(s) + no_subview_guard(s);
+    sum += no_copy_after_guard(s) + no_projected_length(s) + no_index_chain(nested.as_slice()) + no_forged_call(s);
+    if sum == 39i64 * 42i64 { 42i64 } else { 0i64 }
 }
 fn main() -> i64 { all() }

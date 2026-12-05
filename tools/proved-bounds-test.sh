@@ -35,7 +35,9 @@ query() {
 positive=0
 absent=0
 rows=0
-for id in guard_true guard_false guard_reversed_true guard_reversed_false guard_stronger guard_merge guard_copy guard_loop guard_multiple guard_local guard_descriptor_copy guard_borrow_index     no_boundary no_empty no_max no_dynamic no_vec no_subview no_reassign no_other no_one_merge no_prior_iteration no_implicit_backedge no_post_loop no_inverted no_overwrite no_forged_length no_projection no_strict; do
+for id in guard_true guard_false guard_reversed_true guard_reversed_false guard_stronger guard_merge guard_copy guard_loop guard_multiple guard_local guard_descriptor_copy guard_borrow_index guard_local_loop \
+    no_boundary no_empty no_max no_dynamic no_vec no_subview no_reassign no_other no_one_merge no_prior_iteration no_implicit_backedge no_post_loop no_inverted no_overwrite no_forged_length no_projection no_strict \
+    no_loan no_capture no_strict_max no_subview_guard no_copy_after_guard no_projected_length no_index_chain no_forged_call; do
     query "$id"
     grep -Fq 'fact=contracts' "$work/query" || fail "no admitted instance $id"
     expected=1
@@ -71,7 +73,7 @@ query "$instance"
 [[ $(grep -c 'scope=checked-index-site' "$work/query") == 2 ]] || fail 'instance proof coverage'
 
 routes=0
-for entry in main trap_boundary trap_empty trap_max trap_dynamic trap_vec trap_subview trap_reassign trap_other trap_one_merge trap_inverted trap_overwrite trap_forged_length; do
+for entry in main trap_boundary trap_empty trap_max trap_dynamic trap_vec trap_subview trap_reassign trap_other trap_one_merge trap_inverted trap_overwrite trap_forged_length trap_loan trap_capture trap_forged_call; do
     for engine in native interpreter; do
         status=0
         "$compiler" run main.lkj "${options[@]}" --entry "$entry" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
@@ -86,6 +88,12 @@ for entry in main trap_boundary trap_empty trap_max trap_dynamic trap_vec trap_s
     cmp "$work/native.out" "$work/interpreter.out" || fail "$entry stdout disagreement"
     cmp "$work/native.err" "$work/interpreter.err" || fail "$entry stderr disagreement"
 done
+mkdir "$work/refused"
+cp tests/fixtures/proved_bounds_capture_refused.lkj "$work/refused/main.lkj"
+status=0
+"$compiler" check main.lkj --source-dir "$work/refused" --library-dir "$library" --no-store > "$work/refused.out" 2> "$work/build.err" || status=$?
+[[ $status == 1 ]] && grep -Fq "E_BORROW write changes external view provenance without a declared mutation contract" "$work/build.err" || fail "captured descriptor mutation not refused"
+echo "ok proved bounds capture: 1 checker refusal; admitted captured-length overwrite has zero proof"
 echo "ok proved bounds source: $positive positive functions, $rows index proof rows, $absent proof-absence functions, $routes differential execution routes"
 fi
 [[ ${2:-} != --source-only ]] || exit 0
