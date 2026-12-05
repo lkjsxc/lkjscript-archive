@@ -1,6 +1,7 @@
 //! Checked lkjscript IR and a sealed runtime produce native bytes in memory.
 use crate::diagnostic::{Diagnostic, Span};
-use crate::ir::{CheckedProgram, EntryGrant, TypeKind};
+use crate::check::CheckedProgram;
+use crate::ir::{EntryGrant, TypeKind};
 use crate::{check, ir_text, native, runtime};
 
 fn error(message: &str) -> Diagnostic {
@@ -47,7 +48,7 @@ pub fn emit_granted(
 }
 
 pub fn cache_namespace(
-    checked: &crate::reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &runtime::Runtime,
     grants: &[EntryGrant],
     profile_path: Option<&str>,
@@ -55,7 +56,7 @@ pub fn cache_namespace(
     native::cache_namespace(checked, runtime, grants, profile_path)
 }
 pub fn emit_granted_reusing(
-    checked: &crate::reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &runtime::Runtime,
     entry: &str,
     grants: &[EntryGrant],
@@ -67,7 +68,7 @@ pub fn emit_granted_reusing(
     Ok(prepare_granted_reusing(checked, runtime, entry, grants, result_fd, profile_path, namespace, records)?.finish()?.bytes)
 }
 pub fn prepare_granted_reusing(
-    checked: &crate::reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &runtime::Runtime,
     entry: &str,
     grants: &[EntryGrant],

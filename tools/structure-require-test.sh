@@ -387,9 +387,9 @@ function_index() {
 # mutant OLD NEW OUTPUT: build a compiler whose fact source differs in one line.
 mutant() {
     awk -v old="$1" -v new="$2" '$0 == old { print new; count++; next } { print }
-        END { if (count != 1) exit 1 }' src/check/units/effects.lkj > "$fixture/mutant/src/check/units/effects.lkj" \
+        END { if (count != 1) exit 1 }' src/check/kernel/units/effects.lkj > "$fixture/mutant/src/check/kernel/units/effects.lkj" \
         || fail 'mutation anchor is not unique'
-    cmp -s src/check/units/effects.lkj "$fixture/mutant/src/check/units/effects.lkj" && fail 'mutation changed no byte'
+    cmp -s src/check/kernel/units/effects.lkj "$fixture/mutant/src/check/kernel/units/effects.lkj" && fail 'mutation changed no byte'
     (cd "$fixture/mutant" && "$compiler" build src/main.lkj --library-dir library \
         --runtime-source library/runtime.lkj -o "$3" "${reuse[@]}") > "$fixture/out" 2> "$fixture/error" \
         || fail 'mutant compiler build failed'

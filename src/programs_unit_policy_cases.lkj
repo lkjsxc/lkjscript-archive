@@ -95,7 +95,7 @@ fn positive_and_reuse(world: &mut World, root: &str, producer: &[u8], runtime: &
     assert_eq!(linked(world, runtime, &interface, object, &sources, &messages), 9i64);
     let narrower = selected.without("vec_new").unwrap();
     assert!(selected.identity() != narrower.identity());
-    assert!(Interface::authenticate(producer, &secret, interface.name(), interface.input_identity(),
+    assert!(interface.authenticate(producer, &secret, interface.name(), interface.input_identity(),
         interface.dependencies(), &envelope).is_some());
     assert_eq!(policy::authenticated(&expected, &secret, &envelope, &narrower).err().unwrap().code, "E_COMPUTATION_EFFECT");
     let restored = policy::authenticated(&expected, &secret, &envelope, &selected).unwrap();
@@ -192,12 +192,12 @@ fn unknown_operation(world: &mut World, root: &str, producer: &[u8]) -> usize {
     // A deliberately signed future summary exercises the policy's unknown-name
     // default. This is not a claim that the current IR vocabulary can emit it.
     let envelope = reuse::seal(producer, &secret, check::units::STORE_NAMESPACE, &key, &bytes);
-    let future = Interface::authenticate(producer, &secret, interface.name(), interface.input_identity(),
-        interface.dependencies(), &envelope).unwrap();
-    assert!(effect(&future, "str_lex"));
-    let expected = policy::Binding::new(producer, &future).unwrap();
+    // A canonical but altered header cannot acquire admission even when freshly MACed.
+    assert!(interface.authenticate(producer, &secret, interface.name(), interface.input_identity(),
+        interface.dependencies(), &envelope).is_none());
+    let expected = policy::Binding::new(producer, interface).unwrap();
     assert_eq!(policy::authenticated(&expected, &secret, &envelope, &policy::computation_v1())
-        .err().unwrap().code, "E_COMPUTATION_EFFECT");
+        .err().unwrap().code, "E_COMPUTATION_AUTH");
     1usize
 }
 fn import_all(interface: &Interface) -> Import {

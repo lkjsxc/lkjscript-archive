@@ -1,6 +1,6 @@
 //! Pure source-to-IR boundary over declared source and library bytes.
 use crate::ast::{Diagnostic, Program};
-use crate::ir::CheckedProgram;
+use crate::check::CheckedProgram;
 use crate::source::SourceBundle;
 use crate::{check, elaborate, ir_text, source};
 

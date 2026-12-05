@@ -62,7 +62,7 @@ fn oracle_node(writer: &mut store::QueryContainerWriter<'_>, entries: Vec<Oracle
     writer.append_node(&bytes)
 }
 
-fn oracle_publish(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &ir::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Snapshot, String> {
+fn oracle_publish(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Snapshot, String> {
     let facts = semantic_facts::build_emitted(catalog, checked, native_sizes)?;
     let mut entries = Vec::new();
     let mut count = 0usize;

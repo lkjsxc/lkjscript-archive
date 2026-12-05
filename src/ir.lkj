@@ -1000,10 +1000,6 @@ impl Program {
         owned
     }
 }
-pub struct CheckedProgram {
-    pub(crate) program: Program,
-}
-
 /// Read an image initializer word in its target-independent byte order.
 pub(crate) fn image_word(bytes: &[u8], at: &mut usize) -> Option<u64> {
     if *at > bytes.len() || bytes.len() - *at < 8usize { return None; }
@@ -1019,11 +1015,6 @@ pub(crate) fn image_marker(bytes: &[u8], at: &mut usize) -> bool {
     if *at >= bytes.len() || bytes[*at] != 0u8 { return false; }
     *at += 1usize;
     true
-}
-impl CheckedProgram {
-    pub fn program(&self) -> &Program {
-        &self.program
-    }
 }
 /// Storage reached by dereferencing a guard: its RefCell type, that cell's
 /// payload type, and whether the guard is exclusive. This is table navigation

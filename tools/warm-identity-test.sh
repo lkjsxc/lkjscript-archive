@@ -36,7 +36,8 @@ SOURCE
     if [[ "$variant" == width ]]; then
         [[ $(field "$variant.log" front_definitions) == 1 ]]
         [[ $(field "$variant.log" front_functions) == 1 ]]
-        (( $(field "$variant.log" checked_reused) == $(field "$variant.log" ir_functions) - 1 ))
+        (( $(field "$variant.log" checked_reused) == 0 ))
+        (( $(field "$variant.log" checked_rechecked) == $(field "$variant.log" ir_functions) ))
         for engine in native interpreter; do
             "$C" run warm.lkjir --entry probe --engine "$engine" --no-store >"$engine.value"
             [[ $(cat "$engine.value") == 128 ]]

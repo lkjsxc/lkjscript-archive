@@ -1,7 +1,7 @@
 //! Static panic text is source elaboration; both checked execution routes agree.
 use crate::{frontend, interpreter, ir, native, runtime, source};
 
-fn compiled(world: &mut World, text: &str) -> ir::CheckedProgram {
+fn compiled(world: &mut World, text: &str) -> crate::check::CheckedProgram {
     let checked = frontend::check_bundle(&source::SourceBundle {
         configuration: crate::ast::BuildConfiguration::default(),
         root: "panic.lkj".to_string(), library: None,

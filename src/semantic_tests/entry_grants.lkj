@@ -16,7 +16,7 @@ fn prepared() -> runtime::Runtime {
     };
     runtime::seal(frontend::check_bundle(&bundle).unwrap()).unwrap()
 }
-fn entry() -> ir::CheckedProgram {
+fn entry() -> crate::check::CheckedProgram {
     check::check(
         ir_text::read(include_str!(
             "../../tests/fixtures/authority/grant_pair.lkjir"
@@ -335,7 +335,7 @@ fn read_roots_reject_mutation_and_writable_grants() {
         assert!(native::encode_granted(&checked, &runtime, 0usize, &[wrong], None, None).is_err());
         assert!(host.0.is_empty());
     }
-    let manifest = crate::child_image::manifest(&checked, 0usize).unwrap();
+    let manifest = crate::child_image::manifest_program(checked.program(), 0usize).unwrap();
     assert!(manifest.slots[0usize].kind == crate::child_image::Kind::ReadDirectory);
     native::prepare_child(&checked, &runtime, 0usize, &manifest).unwrap().finish().unwrap();
     let mut forged = manifest.clone(); forged.slots[0usize].kind = crate::child_image::Kind::Directory;

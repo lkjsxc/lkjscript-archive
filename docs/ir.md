@@ -473,7 +473,7 @@ signaling NaNs. Float-to-integer conversion truncates toward zero, saturates
 outside the destination range and maps NaN to zero. The independent interpreter
 validates these type and value rules.
 
-The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
+The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/kernel/io.lkj`:
 
 | Intrinsics | Contract |
 | --- | --- |

@@ -67,7 +67,7 @@ fn verified(program: &ir::Program, source_claim: &str, out: &mut Stdout) -> Inte
     let producer = [11u8; 32];
     let secret = [17u8; 32];
     let sealed = actual.seal(&producer, &secret);
-    let restored = Interface::authenticate(&producer, &secret, "components", source_claim,
+    let restored = actual.authenticate(&producer, &secret, "components", source_claim,
         actual.dependencies(), &sealed).unwrap();
     assert_eq!(actual.identity(), restored.identity());
     restored

@@ -149,11 +149,8 @@ for phase in cold warm; do
     [[ $(wc -l < "$work/reuse-$phase.proofs") == 1 ]] || fail "$phase guard proof count"
     grep -Eq 'bound=4 minimum=4 rule=guard-refined-lower-bound enforcement=runtime' "$work/reuse-$phase.proofs" || fail "$phase guard proof rule"
     grep -Eq '"build_reused":0([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail "$phase unexpectedly reused image"
-    if [[ $phase == cold ]]; then
-        grep -Eq '"checked_reused":0([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'cold unexpectedly reused admission'
-    else
-        grep -Eq '"checked_reused":[1-9][0-9]*([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'warm did not reuse checked admission'
-    fi
+    grep -Eq '"checked_reused":0([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'untrusted admission was reused'
+    grep -Eq '"checked_rechecked":[1-9][0-9]*([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'body recheck was not counted'
     "$work/reuse-image-$phase" > "$work/reuse-$phase.value" 2> "$work/build.err" || fail "$phase image execution"
     [[ $(< "$work/reuse-$phase.value") == 42 && ! -s "$work/build.err" ]] || fail "$phase image value"
 done

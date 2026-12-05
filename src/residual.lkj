@@ -1,6 +1,7 @@
 //! An untrusted, read-only inventory of post-acquisition instruction and contract traps.
 //! This consumes the authority graph, never changes IR, and proves no judgment.
-use crate::ir::{BinaryOp, CheckedProgram, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
+use crate::check::CheckedProgram;
+use crate::ir::{BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
 
 #[derive(Clone, Copy)]
 pub enum Origin {

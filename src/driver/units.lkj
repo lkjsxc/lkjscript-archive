@@ -144,7 +144,7 @@ fn interface(store: &mut store::Store, record: &Record) -> Option<Interface> {
     let key = Interface::store_key(&record.name, &record.input, &record.dependencies);
     let domain = store.proof_domain();
     let payload = store.get_verified(crate::check::units::STORE_NAMESPACE, &key)?;
-    let interface = Interface::from_verified(&domain, &record.name, &record.input, &record.dependencies, payload)?;
+    let interface = Interface::restore_driver(&domain, &record.name, &record.input, &record.dependencies, payload)?;
     if interface.identity() != record.interface.as_str() { return None; }
     Some(interface)
 }

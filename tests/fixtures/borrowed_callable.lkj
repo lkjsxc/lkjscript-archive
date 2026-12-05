@@ -257,7 +257,7 @@ fn import_mapped(interface: &check::units::Interface, candidate: &ir::Program) -
 fn authenticated(interface: &check::units::Interface) -> check::units::Interface {
     let producer = [0x38u8; 32]; let secret = [0x91u8; 32];
     let envelope = interface.seal(&producer, &secret);
-    check::units::Interface::authenticate(&producer, &secret, interface.name(), interface.input_identity(),
+    interface.authenticate(&producer, &secret, interface.name(), interface.input_identity(),
         interface.dependencies(), &envelope).unwrap()
 }
 fn effects_and_units(out: &mut Stdout) -> usize {

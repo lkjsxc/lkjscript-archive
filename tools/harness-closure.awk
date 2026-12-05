@@ -40,6 +40,15 @@ function token(t,    path, name, level) {
     # The stored-seed bridge and several independent roots re-export std SHA.
     if (depth == 0 && previous3 == "use" && previous2 == "std" &&
         previous == "::" && t == "sha256") bindings[file, "sha256"] = 1
+    # A top-level module may be registered through a public re-export, as the
+    # trusted driver is mounted inside the checker facade in main. Do not
+    # mistake its physical source for a standalone test root.
+    if (depth == 0 && previous4 == "pub" && previous3 == "use" &&
+        (file, previous2) in bindings && previous == "::" && identifier(t))
+        direct_reexport = t
+    else if (t == ";" && direct_reexport != "") {
+        bindings[file, direct_reexport] = 1; direct_reexport = ""
+    } else direct_reexport = ""
     if (t == "{") depth++
     else if (t == "}") {
         if (depth == module_depth && module_depth > 0) {
@@ -48,7 +57,7 @@ function token(t,    path, name, level) {
         }
         depth--
     }
-    previous3 = previous2; previous2 = previous; previous = t
+    previous4 = previous3; previous3 = previous2; previous2 = previous; previous = t
 }
 function lex(s,    n, c, p, q) {
     while (length(s)) {
@@ -82,7 +91,7 @@ function lex(s,    n, c, p, q) {
 }
 FNR == 1 {
     file = FILENAME; files[file] = 1
-    previous3 = previous2 = previous = scope = raw = ""
+    previous4 = previous3 = previous2 = previous = scope = raw = direct_reexport = ""
     block = quoted = depth = module_depth = group = member = supers = 0
 }
 { lex($0) }

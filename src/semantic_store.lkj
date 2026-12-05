@@ -107,10 +107,10 @@ fn decode_snapshot(bytes: &[u8]) -> Option<Snapshot> {
         facts: manifest.facts, root_offset: manifest.root_offset, root_length: manifest.root_length,
         total_bytes: manifest.total_bytes })
 }
-pub fn publish(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &ir::CheckedProgram) -> Result<Snapshot, String> {
+pub fn publish(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram) -> Result<Snapshot, String> {
     publish_emitted(store, selector, catalog, checked, &BTreeMap::new())
 }
-pub fn publish_emitted(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &ir::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Snapshot, String> {
+pub fn publish_emitted(store: &mut store::Store, selector: &str, catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Snapshot, String> {
     let facts = semantic_facts::build_emitted(catalog, checked, native_sizes)?;
     let mut records: Vec<Vec<String>> = Vec::new();
     let mut entries = Vec::new();

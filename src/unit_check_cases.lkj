@@ -198,38 +198,38 @@ fn auth_mutations() -> usize {
     let other = [0x19u8; 32];
     let deps: Vec<Dependency> = Vec::new();
     let envelope = interface.seal(&producer, &secret);
-    let recovered = Interface::authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &envelope).unwrap();
+    let recovered = interface.authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &envelope).unwrap();
     assert_eq!(interface.identity(), recovered.identity());
     assert_eq!(interface.encode(), recovered.encode());
-    assert!(Interface::authenticate(&other, &secret, "numbers", "numbers-v1", &deps, &envelope).is_none());
-    assert!(Interface::authenticate(&producer, &other, "numbers", "numbers-v1", &deps, &envelope).is_none());
-    assert!(Interface::authenticate(&producer, &secret, "numbers", "numbers-v2", &deps, &envelope).is_none());
-    assert!(Interface::authenticate(&producer, &secret, "other", "numbers-v1", &deps, &envelope).is_none());
+    assert!(interface.authenticate(&other, &secret, "numbers", "numbers-v1", &deps, &envelope).is_none());
+    assert!(interface.authenticate(&producer, &other, "numbers", "numbers-v1", &deps, &envelope).is_none());
+    assert!(interface.authenticate(&producer, &secret, "numbers", "numbers-v2", &deps, &envelope).is_none());
+    assert!(interface.authenticate(&producer, &secret, "other", "numbers-v1", &deps, &envelope).is_none());
     let wrong_deps = vec![Dependency { name: "other".to_string(), identity: interface.identity().to_string() }];
-    assert!(Interface::authenticate(&producer, &secret, "numbers", "numbers-v1", &wrong_deps, &envelope).is_none());
+    assert!(interface.authenticate(&producer, &secret, "numbers", "numbers-v1", &wrong_deps, &envelope).is_none());
     let mut count = 5usize;
     for index in 0usize..envelope.len() {
         let mut changed = envelope.clone(); changed[index] ^= 1u8;
-        assert!(Interface::authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &changed).is_none());
+        assert!(interface.authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &changed).is_none());
         count += 1usize;
     }
     for length in 0usize..reuse::header_size() {
-        assert!(Interface::authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &envelope[..length]).is_none());
+        assert!(interface.authenticate(&producer, &secret, "numbers", "numbers-v1", &deps, &envelope[..length]).is_none());
         count += 1usize;
     }
     let key = Interface::store_key("numbers", "numbers-v1", &deps);
     let domain = reuse::ProofDomain::new(&producer, &secret);
     let bytes = interface.encode();
     let token = verified(&producer, &secret, units::STORE_NAMESPACE, &key, &bytes);
-    assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_some());
+    assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_some());
     let token = verified(&producer, &secret, "wrong-namespace", &key, &bytes);
-    assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
+    assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
     let token = verified(&producer, &secret, units::STORE_NAMESPACE, "wrong-key", &bytes);
-    assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
+    assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
     let token = verified(&other, &secret, units::STORE_NAMESPACE, &key, &bytes);
-    assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
+    assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
     let token = verified(&producer, &other, units::STORE_NAMESPACE, &key, &bytes);
-    assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
+    assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
     count += 4usize;
     for variant in 0usize..3usize {
         let mut changed = bytes.clone();
@@ -239,7 +239,7 @@ fn auth_mutations() -> usize {
             _ => { changed.pop(); }
         }
         let token = verified(&producer, &secret, units::STORE_NAMESPACE, &key, &changed);
-        assert!(Interface::from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
+        assert!(interface.from_verified(&domain, "numbers", "numbers-v1", &deps, token).is_none());
         count += 1usize;
     }
     count
@@ -286,7 +286,7 @@ fn restored_payload(interface: &Interface, dependencies: &[Dependency], bytes: &
     let domain = reuse::ProofDomain::new(&producer, &secret);
     let key = Interface::store_key(interface.name(), interface.input_identity(), dependencies);
     let payload = verified(&producer, &secret, units::STORE_NAMESPACE, &key, bytes);
-    Interface::from_verified(&domain, interface.name(), interface.input_identity(), dependencies, payload)
+    interface.from_verified(&domain, interface.name(), interface.input_identity(), dependencies, payload)
 }
 
 fn assert_restoration(interface: &Interface) {
@@ -299,7 +299,7 @@ fn assert_restoration(interface: &Interface) {
     assert_eq!(interface.identity(), restored.identity());
     assert_eq!(bytes, restored.encode());
     let envelope = interface.seal(&producer, &secret);
-    let restored = Interface::authenticate(&producer, &secret, interface.name(),
+    let restored = interface.authenticate(&producer, &secret, interface.name(),
         interface.input_identity(), interface.dependencies(), &envelope).unwrap();
     assert_eq!(interface.identity(), restored.identity());
     assert_eq!(bytes, restored.encode());

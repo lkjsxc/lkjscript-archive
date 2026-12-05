@@ -354,9 +354,10 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - HMAC binds exact producer bytes, target, dependencies and results. Historical snapshot
  provenance binds the producing compiler and supports pinned inspection without hashing the
  reader. Current admission and proof reuse require current proof.
-- Skip body checks only for admitted originals or authenticated prior proofs. Revalidate
- shared structure. Compact binary IR preserves exact tags and bits without conferring checker
- authority.
+- Skip whole-program body checks only for an exact, already admitted in-process original.
+ Revalidate shared structure and effects. Raw persistent success records confer no authority;
+ they are not consulted for admission. Report body rechecks separately from exact local reuse.
+ Compact binary IR preserves exact tags and bits without conferring checker authority.
 - Use named modules in a dependency DAG. Put mutual recursion in one unit. Read/check one unit
  plus the declaration/template interfaces it needs and release its AST/IR.
 - Bind exact type, layout, returned views, destruction, authority, target, producer and

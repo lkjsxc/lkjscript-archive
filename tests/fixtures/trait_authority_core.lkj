@@ -360,7 +360,7 @@ fn unit_controls(out: &mut Stdout) {
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let produced = unit.interface();
     let envelope = produced.seal(&producer, &secret);
-    let interface = Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    let interface = produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &envelope).unwrap();
     assert_eq!(interface.encode(), produced.encode());
     let mut corrupt = envelope.clone();
@@ -370,9 +370,9 @@ fn unit_controls(out: &mut Stdout) {
         if &corrupt[index..index + needle.len()] == needle { at = Some(index); }
     }
     corrupt[at.unwrap()] ^= 1u8;
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &corrupt).is_none());
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &produced.encode()).is_none());
     let mut candidate = interface.program().clone(); add_consumer(&mut candidate);
     let admitted = units::check_unit("app", "app-input", candidate.clone(), &[imports(&interface)]).unwrap();

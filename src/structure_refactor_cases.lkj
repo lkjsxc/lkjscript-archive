@@ -11,7 +11,7 @@ mod cases {
     use super::*;
     use std::collections::BTreeMap;
 
-    struct Snapshot { catalog: semantic::Catalog, inputs: Vec<(String, Vec<u8>)>, checked: ir::CheckedProgram }
+    struct Snapshot { catalog: semantic::Catalog, inputs: Vec<(String, Vec<u8>)>, checked: crate::check::CheckedProgram }
     fn snapshot(text: &str) -> Result<Snapshot, String> {
         let mut parsed = syntax::parse(text).map_err(|problem| problem.message)?;
         parsed.files[0usize].path = "fixture.lkj".to_string();

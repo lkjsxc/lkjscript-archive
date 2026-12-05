@@ -737,10 +737,10 @@ fn instance_arguments(program: &ir::Program, raw: &str) -> String {
 
 /// The caller provides the resolved source and the checked product of that exact
 /// elaboration. Source-only answers remain explicitly frontend claims.
-pub fn catalog(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir::CheckedProgram) -> Result<Catalog, String> {
+pub fn catalog(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &crate::check::CheckedProgram) -> Result<Catalog, String> {
     catalog_typed(program, inputs, checked, &None)
 }
-pub fn catalog_typed(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir::CheckedProgram,
+pub fn catalog_typed(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &crate::check::CheckedProgram,
     evidence: &Option<crate::elaborate::semantic::Evidence>) -> Result<Catalog, String> {
     catalog_mode(program, inputs, checked, evidence, true)
 }
@@ -752,7 +752,7 @@ pub(crate) fn parameter_identity(owner: &str, name: &str, position: usize) -> St
     if name == "_" { format!("{owner}::param:{position}") }
     else { format!("{owner}::param:{name}") }
 }
-fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir::CheckedProgram,
+fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &crate::check::CheckedProgram,
     evidence: &Option<crate::elaborate::semantic::Evidence>, include_references: bool) -> Result<Catalog, String> {
     if !program.resolved { return Err("E_IDENTITY source is not resolved".to_string()); }
     crate::syntax::macros::provenance::validate_inputs(program, inputs)
@@ -1339,7 +1339,7 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
 
 /// Capture declarations and byte identities without body reference/type discovery.
 /// This view cannot authorize rename/refactoring or any claim of absent uses.
-pub fn catalog_items(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir::CheckedProgram) -> Result<Catalog, String> {
+pub fn catalog_items(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &crate::check::CheckedProgram) -> Result<Catalog, String> {
     catalog_mode(program, inputs, checked, &None, false)
 }
 

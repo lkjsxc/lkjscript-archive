@@ -32,8 +32,8 @@ pub struct ReviewIdentity {
     roles: BTreeMap<String, String>,
 }
 
-/// A claim is constructed only after local checking or exact authenticated
-/// restoration. Header IR and byte encoding alone cannot construct this type.
+/// A claim is constructed only after local checking or restoration in the
+/// trusted driver scope. Caller-chosen authentication alone is transport.
 #[derive(Clone)]
 pub struct Interface {
     name: String,
@@ -46,6 +46,28 @@ pub struct Interface {
     dependencies: Vec<Dependency>,
     layouts: Vec<Layout>,
     effects: Vec<Vec<String>>,
+}
+/// Exact prior admission, independent of the caller's authentication key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct InterfaceReceipt { digest: [u8; 32] }
+impl InterfaceReceipt {
+    pub fn authenticate(&self, producer: &[u8], secret: &[u8], name: &str, input: &str,
+        dependencies: &[Dependency], bytes: &[u8]) -> Option<Interface> {
+        let key = Interface::store_key(name, input, dependencies);
+        let bytes = reuse::authenticate(producer, secret, STORE_NAMESPACE, &key, bytes)?;
+        self.restore(name, input, dependencies, &bytes)
+    }
+    pub fn from_verified(&self, domain: &reuse::ProofDomain, name: &str, input: &str,
+        dependencies: &[Dependency], payload: reuse::VerifiedPayload) -> Option<Interface> {
+        let key = Interface::store_key(name, input, dependencies);
+        if !payload.matches_domain(domain, STORE_NAMESPACE, &key) { return None; }
+        self.restore(name, input, dependencies, payload.bytes())
+    }
+    fn restore(&self, name: &str, input: &str, dependencies: &[Dependency], bytes: &[u8]) -> Option<Interface> {
+        let interface = encoding::decode(bytes, name, input, dependencies)?;
+        if sha256::digest(bytes) != self.digest { return None; }
+        Some(interface)
+    }
 }
 impl Interface {
     pub fn from_checked_unit(unit: &CheckedUnit) -> Self { unit.interface.clone() }
@@ -138,15 +160,23 @@ impl Interface {
         let key = Self::store_key(&self.name, &self.input, &self.dependencies);
         reuse::seal(producer, secret, STORE_NAMESPACE, &key, &self.encode())
     }
+    pub fn receipt(&self) -> InterfaceReceipt { InterfaceReceipt { digest: sha256::digest(&self.encode()) } }
     pub fn authenticate(
-        producer: &[u8], secret: &[u8], name: &str, input: &str,
+        &self, producer: &[u8], secret: &[u8], name: &str, input: &str,
         dependencies: &[Dependency], bytes: &[u8],
     ) -> Option<Self> {
-        let key = Self::store_key(name, input, dependencies);
-        let bytes = reuse::authenticate(producer, secret, STORE_NAMESPACE, &key, bytes)?;
-        encoding::decode(&bytes, name, input, dependencies)
+        self.receipt().authenticate(producer, secret, name, input, dependencies, bytes)
     }
     pub fn from_verified(
+        &self, domain: &reuse::ProofDomain, name: &str, input: &str,
+        dependencies: &[Dependency], payload: reuse::VerifiedPayload,
+    ) -> Option<Self> {
+        self.receipt().from_verified(domain, name, input, dependencies, payload)
+    }
+    /// The CLI owns the private store key and input claims. This mint is
+    /// visible only inside the fixed checker facade, not to same-crate callers
+    /// or consumers of compiler_check. The pure facade has no driver child.
+    pub(in super::super) fn restore_driver(
         domain: &reuse::ProofDomain, name: &str, input: &str,
         dependencies: &[Dependency], payload: reuse::VerifiedPayload,
     ) -> Option<Self> {

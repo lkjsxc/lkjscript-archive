@@ -109,7 +109,7 @@ fn edge(result: &mut Facts, kind: &str, from: &str, to: &str, level: &str, detai
     result.add(&format!("@{kind}"), from, to.to_string());
 }
 /// Conservative host operations of each admitted instance, including cleanup.
-pub fn reachable_effects(checked: &ir::CheckedProgram) -> Vec<BTreeSet<String>> {
+pub fn reachable_effects(checked: &crate::check::CheckedProgram) -> Vec<BTreeSet<String>> {
     let mut result = Vec::new();
     for operations in crate::check::authority_summaries(checked) {
         let mut names = BTreeSet::new();
@@ -163,7 +163,7 @@ impl Contract {
 }
 /// Contracts keyed by checked instance identity, with the source-claim owner.
 pub struct Contracts { instances: BTreeMap<String, (String, Contract)> }
-pub fn contracts(catalog: &semantic::Catalog, checked: &ir::CheckedProgram) -> Result<Contracts, String> {
+pub fn contracts(catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram) -> Result<Contracts, String> {
     let program = checked.program();
     let type_ids = crate::meaning::verified::type_identities(checked)?;
     let effects = reachable_effects(checked);
@@ -229,10 +229,10 @@ pub fn require(predicate: &str, identity: &str, before: &Contracts, after: &Cont
     }
     ("PROVEN".to_string(), format!("instances={}", old_ids.len()))
 }
-pub fn build(catalog: &semantic::Catalog, checked: &ir::CheckedProgram) -> Result<Facts, String> {
+pub fn build(catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram) -> Result<Facts, String> {
     build_emitted(catalog, checked, &BTreeMap::new())
 }
-pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Facts, String> {
+pub fn build_emitted(catalog: &semantic::Catalog, checked: &crate::check::CheckedProgram, native_sizes: &BTreeMap<String, usize>) -> Result<Facts, String> {
     let mut result = Facts::new();
     result.add("meta", "crate", fact("crate", "source-claim", "snapshot",
         &format!("source={} items={} unresolved={} freshness=not-asserted", catalog.input_digest, catalog.items.len(), catalog.unresolved.len())));

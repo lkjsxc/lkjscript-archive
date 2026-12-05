@@ -55,14 +55,14 @@ fn checked(
     program: &ast::Program,
     all_library: bool,
     capture_references: bool,
-) -> Result<ir::CheckedProgram, Vec<ast::Diagnostic>> {
+) -> Result<crate::check::CheckedProgram, Vec<ast::Diagnostic>> {
     let definitions = elaborate::infer_resolved_report_with_capture(
         program, all_library, capture_references,
     )?;
     check::check_all(elaborate::lower_definitions(definitions)?)
 }
 
-fn same_checked(program: &ast::Program, all_library: bool) -> ir::CheckedProgram {
+fn same_checked(program: &ast::Program, all_library: bool) -> crate::check::CheckedProgram {
     let off = checked(program, all_library, false).unwrap();
     let on = checked(program, all_library, true).unwrap();
     assert_eq!(
@@ -73,7 +73,7 @@ fn same_checked(program: &ast::Program, all_library: bool) -> ir::CheckedProgram
     on
 }
 
-fn value_is_42(checked: &ir::CheckedProgram) {
+fn value_is_42(checked: &crate::check::CheckedProgram) {
     let program = checked.program();
     let entry = program.functions.iter()
         .position(|function| function.name == "main").unwrap();
@@ -242,7 +242,7 @@ fn off_to_full_export_refuses_before_publication() {
 
 fn exported(
     definitions: elaborate::TypedDefinitions<'_>,
-) -> (ir::CheckedProgram, Vec<u8>, Evidence) {
+) -> (crate::check::CheckedProgram, Vec<u8>, Evidence) {
     let mut catalog = Some(Vec::new());
     let mut structural = Some(Evidence::default());
     let lowered = elaborate::lower_definitions_recorded_semantic(

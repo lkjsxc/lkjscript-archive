@@ -2,7 +2,7 @@
 use crate::{frontend, interpreter, ir, source};
 use interpreter::{ErrorKind, InterpreterError, Scalar};
 
-fn compiled(text: &str) -> ir::CheckedProgram {
+fn compiled(text: &str) -> crate::check::CheckedProgram {
     let mut files = Vec::new();
     let names: Vec<String> = vec![
         "$std/lib.lkj".to_string(),

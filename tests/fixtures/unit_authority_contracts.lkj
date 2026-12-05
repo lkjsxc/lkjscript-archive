@@ -78,7 +78,7 @@ fn restore(interface: &Interface, payload: &[u8]) -> Option<Interface> {
     let producer = [31u8; 32]; let secret = [17u8; 32];
     let key = Interface::store_key(interface.name(), interface.input_identity(), interface.dependencies());
     let envelope = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, payload);
-    Interface::authenticate(&producer, &secret, interface.name(), interface.input_identity(),
+    interface.authenticate(&producer, &secret, interface.name(), interface.input_identity(),
         interface.dependencies(), &envelope)
 }
 fn word(bytes: &mut Vec<u8>, value: usize) {

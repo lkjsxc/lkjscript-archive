@@ -161,7 +161,7 @@ fn unchanged_inputs(world: &mut World, before: &Memo, after: &Memo,
     }
     Ok(())
 }
-fn entries(checked: &ir::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, BTreeSet<String>> { meaning::verified::authority_sets(checked, catalog) }
+fn entries(checked: &crate::check::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, BTreeSet<String>> { meaning::verified::authority_sets(checked, catalog) }
 fn joined(values: &[String]) -> String {
     let mut out = String::new();
     for value in values {
@@ -170,7 +170,7 @@ fn joined(values: &[String]) -> String {
     }
     out
 }
-fn authority_delta(old: &ir::CheckedProgram, old_catalog: &semantic::Catalog, new: &ir::CheckedProgram, new_catalog: &semantic::Catalog) -> String {
+fn authority_delta(old: &crate::check::CheckedProgram, old_catalog: &semantic::Catalog, new: &crate::check::CheckedProgram, new_catalog: &semantic::Catalog) -> String {
     let before = entries(old, old_catalog);
     let after = entries(new, new_catalog);
     let mut names: BTreeSet<String> = BTreeSet::new();

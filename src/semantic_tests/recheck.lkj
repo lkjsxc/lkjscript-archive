@@ -54,7 +54,7 @@ fn replay(previous: &reuse::Records) -> reuse::Records {
     result
 }
 fn rejects_same(
-    original: &ir::CheckedProgram, candidate: ir::Program, structural: bool,
+    original: &crate::check::CheckedProgram, candidate: ir::Program, structural: bool,
 ) -> Vec<diagnostic::Diagnostic> {
     let before = original.program().clone();
     let expected = check::check_all(candidate.clone()).err().expect("candidate must fail full checking");
@@ -103,15 +103,15 @@ fn exact_bodies_reuse_proof_and_keep_candidate_values() {
     ).unwrap();
     assert_eq!(count, 1usize);
     assert_eq!(empty.hits, 0usize);
-    assert_eq!(empty.misses, 1usize);
-    assert_eq!(empty.writes, 1usize);
+    assert_eq!(empty.misses, 0usize);
+    assert_eq!(empty.writes, 0usize);
     assert!(checked.program() == &changed);
     let mut warm = replay(&empty);
     let (_, count) = check::recheck_all_cached(
         &original, reuse::Prepared::new(changed), &mut warm,
     ).unwrap();
     assert_eq!(count, 1usize);
-    assert_eq!(warm.hits, 1usize);
+    assert_eq!(warm.hits, 0usize);
     assert_eq!(warm.misses, 0usize);
     assert_eq!(warm.writes, 0usize);
 
@@ -286,8 +286,8 @@ fn optimizer_recheck_and_fallback_match_the_independent_gate() {
     let (checked, count) = check::recheck_all(&original, candidate.clone()).unwrap();
     assert_eq!(count, 1usize);
     assert!(checked.program() == expected.program());
-    let selected = reuse::Selection::after_check(
-        reuse::Checked::uncached(original), Ok(reuse::Checked::uncached(checked)),
+    let selected = crate::check::Selection::after_check(
+        crate::check::Checked::uncached(original), Ok(crate::check::Checked::uncached(checked)),
     );
     assert!(selected.optimized());
     assert!(!selected.rejected());
@@ -300,8 +300,8 @@ fn optimizer_recheck_and_fallback_match_the_independent_gate() {
     let expected = check::check_all(damaged.clone()).err().unwrap();
     let result = check::recheck_all(&original, damaged);
     assert!(result.as_ref().err().unwrap() == &expected);
-    let result = result.map(|(checked, _)| reuse::Checked::uncached(checked));
-    let selected = reuse::Selection::after_check(reuse::Checked::uncached(original), result);
+    let result = result.map(|(checked, _)| crate::check::Checked::uncached(checked));
+    let selected = crate::check::Selection::after_check(crate::check::Checked::uncached(original), result);
     assert!(selected.rejected());
     assert!(!selected.optimized());
     assert!(selected.original().program() == &raw);

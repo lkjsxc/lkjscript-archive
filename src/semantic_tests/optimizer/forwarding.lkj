@@ -63,8 +63,8 @@ fn record_program() -> ir::Program {
         }],
     }
 }
-fn raw(world: &mut World, program: ir::Program) -> reuse::Selection {
-    let original = reuse::Checked::uncached(check::check_all(program).unwrap());
+fn raw(world: &mut World, program: ir::Program) -> crate::check::Selection {
+    let original = crate::check::Checked::uncached(check::check_all(program).unwrap());
     let before = original.program().clone();
     let rewrite = optimizer::inline(original.program(), 64usize);
     assert!(rewrite.calls > 0);
@@ -77,7 +77,7 @@ fn raw(world: &mut World, program: ir::Program) -> reuse::Selection {
         }
     }
     assert!(result.is_ok());
-    reuse::Selection::after_check(original, result)
+    crate::check::Selection::after_check(original, result)
 }
 fn record_moves(program: &ir::Program) -> usize {
     let caller = &program.functions[index(program, "probe")];
@@ -89,7 +89,7 @@ fn record_moves(program: &ir::Program) -> usize {
     }
     count
 }
-fn observed(world: &mut World, selected: &reuse::Selection, runtime: &runtime::Runtime, expected: i64) {
+fn observed(world: &mut World, selected: &crate::check::Selection, runtime: &runtime::Runtime, expected: i64) {
     assert!(selected.optimized());
     assert!(!selected.rejected());
     assert_eq!(value(selected.original().program()), expected);

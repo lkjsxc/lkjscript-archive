@@ -42,11 +42,8 @@ for phase in cold warm; do
     [[ $(wc -l < "$work/$phase.proofs") == 1 ]] || fail "$phase proof count"
     grep -Eq 'index=3 minimum=4 rule=guard-refined-slice-index-bound enforcement=runtime' "$work/$phase.proofs" || fail "$phase proof rule"
     grep -Eq '"build_reused":0([,}])' "$work/$phase.out" "$work/$phase.err" || fail "$phase unexpectedly reused image"
-    if [[ $phase == cold ]]; then
-        grep -Eq '"checked_reused":0([,}])' "$work/$phase.out" "$work/$phase.err" || fail 'cold unexpectedly reused admission'
-    else
-        grep -Eq '"checked_reused":[1-9][0-9]*([,}])' "$work/$phase.out" "$work/$phase.err" || fail 'warm admission was not reused'
-    fi
+    grep -Eq '"checked_reused":0([,}])' "$work/$phase.out" "$work/$phase.err" || fail 'untrusted admission was reused'
+    grep -Eq '"checked_rechecked":[1-9][0-9]*([,}])' "$work/$phase.out" "$work/$phase.err" || fail 'body recheck was not counted'
     "$work/image-$phase" > "$work/$phase.value" 2> "$work/run.err" || fail "$phase image execution"
     [[ $(< "$work/$phase.value") == 42 && ! -s "$work/run.err" ]] || fail "$phase image value"
 done

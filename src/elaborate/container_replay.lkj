@@ -500,7 +500,7 @@ fn source_calls(
 }
 
 pub(crate) fn check(
-    source: &a::Program, checked: &ir::CheckedProgram, evidence: &Evidence,
+    source: &a::Program, checked: &crate::check::CheckedProgram, evidence: &Evidence,
     semantic: &semantic::Evidence, roots: &[usize],
 ) -> Result<(), a::Diagnostic> {
     let fallback = source.functions.first().map(|function| function.span).unwrap_or(a::Span::default());

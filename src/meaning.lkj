@@ -67,13 +67,13 @@ pub fn projection(program: &ir::Program) -> ir::Program {
     }
     value
 }
-pub fn identity(checked: &ir::CheckedProgram) -> String {
+pub fn identity(checked: &crate::check::CheckedProgram) -> String {
     let projected = projection(checked.program());
     let mut bytes = b"lkjscript-checked-meaning-1\0"[..].to_vec();
     bytes.extend_from_slice(&ir_binary::write(&projected));
     sha256::hex_digest(&bytes)
 }
-pub fn exact_identity(checked: &ir::CheckedProgram) -> String {
+pub fn exact_identity(checked: &crate::check::CheckedProgram) -> String {
     let mut bytes = b"lkjscript-checked-exact-1\0"[..].to_vec();
     bytes.extend_from_slice(&ir_binary::write(checked.program()));
     sha256::hex_digest(&bytes)
@@ -277,7 +277,7 @@ pub(crate) mod verified {
         }
         hashes
     }
-    pub fn type_identities(checked: &ir::CheckedProgram) -> Result<Vec<String>, String> {
+    pub fn type_identities(checked: &crate::check::CheckedProgram) -> Result<Vec<String>, String> {
         let layouts = native::semantic::layouts(checked).map_err(|problem| -> String { problem.message })?;
         let mut names = Vec::new();
         for index in 0usize..checked.program().types.len() {
@@ -388,7 +388,7 @@ pub(crate) mod verified {
         for value in values { if !out.is_empty() { out.push(','); } out.push_str(value); }
         out
     }
-    pub fn authority_sets(checked: &ir::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, BTreeSet<String>> {
+    pub fn authority_sets(checked: &crate::check::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, BTreeSet<String>> {
         let summaries = crate::check::authority_summaries(checked);
         let mut result = BTreeMap::new();
         for index in 0usize..checked.program().functions.len() {
@@ -404,7 +404,7 @@ pub(crate) mod verified {
                 for grant in &manifest.requirements {
                     values.insert(format!("grant:{}:{}", grant.parameter, grant.capability));
                 }
-            } else if let Ok(manifest) = crate::child_image::manifest(checked, index) {
+            } else if let Ok(manifest) = crate::child_image::manifest_program(checked.program(), index) {
                 for (parameter, slot) in manifest.slots.iter().enumerate() {
                     values.insert(format!("grant:{}:{}", parameter, slot.kind.name()));
                 }
@@ -413,7 +413,7 @@ pub(crate) mod verified {
         }
         result
     }
-    pub fn authorities(checked: &ir::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, String> {
+    pub fn authorities(checked: &crate::check::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, String> {
         let mut result = BTreeMap::new();
         for (name, values) in authority_sets(checked, catalog) { result.insert(name, join(&values)); }
         result
@@ -429,13 +429,13 @@ pub(crate) mod verified {
             out.push(Fact { identity: name, kind: kind.to_string(), before, after });
         }
     }
-    fn shapes(checked: &ir::CheckedProgram) -> Result<(Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>), String> {
+    fn shapes(checked: &crate::check::CheckedProgram) -> Result<(Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>), String> {
         let program = checked.program();
         let mut names = Vec::new();
         for index in 0usize..program.types.len() { names.push(semantic::ir_identity_type_name(program, index)); }
         shapes_named(checked, &names)
     }
-    fn shapes_named(checked: &ir::CheckedProgram, names: &[String]) -> Result<(Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>), String> {
+    fn shapes_named(checked: &crate::check::CheckedProgram, names: &[String]) -> Result<(Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>), String> {
         let layouts = native::semantic::layouts(checked).map_err(|problem| -> String { problem.message })?;
         Ok(shapes_for(checked.program(), names, &layouts))
     }
@@ -453,7 +453,7 @@ pub(crate) mod verified {
         }
         (shapes, physical, nominal)
     }
-    fn destructors(checked: &ir::CheckedProgram, ids: &[String]) -> BTreeMap<String, String> {
+    fn destructors(checked: &crate::check::CheckedProgram, ids: &[String]) -> BTreeMap<String, String> {
         let mut values = BTreeMap::new();
         for (ty, function) in &checked.program().destructors {
             values.insert(format!("ir:type:{}", semantic::ir_identity_type_name(checked.program(), *ty)), ids[*function].clone());
@@ -514,7 +514,7 @@ pub(crate) mod verified {
         types: BTreeMap<String, String>,
         destructors: BTreeMap<String, String>,
     }
-    fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String], names: &[String], policy: bool) -> Result<CertificateFacts, String> {
+    fn certificate_facts(checked: &crate::check::CheckedProgram, ids: &[String], names: &[String], policy: bool) -> Result<CertificateFacts, String> {
         let layouts = native::semantic::layouts(checked).map_err(|problem| -> String { problem.message })?;
         let summaries = crate::check::authority_summaries(checked);
         Ok(certificate_facts_for(checked.program(), ids, names, &layouts, &summaries, &vec![true; ids.len()], policy))
@@ -660,7 +660,7 @@ pub(crate) mod verified {
         pub correspondence: String,
         pub display: BTreeMap<String, String>,
     }
-    pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
+    pub fn certificate(old: &crate::check::CheckedProgram, new: &crate::check::CheckedProgram,
         old_units: &BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &BTreeMap<String, crate::check::units::ReviewIdentity>,
         policy: bool, refactor: bool) -> Result<Certificate, String> {
         let (old_names, new_names) = super::certificate_names::pair(old.program(), new.program())?;
@@ -784,8 +784,8 @@ pub(crate) mod verified {
         }
         Ok(certificate_facts_for(program, &ids, &names, &layouts, operations, local, policy))
     }
-    pub fn changes(before: &semantic::Catalog, old: &ir::CheckedProgram,
-        after: &semantic::Catalog, new: &ir::CheckedProgram) -> Result<Vec<Fact>, String> {
+    pub fn changes(before: &semantic::Catalog, old: &crate::check::CheckedProgram,
+        after: &semantic::Catalog, new: &crate::check::CheckedProgram) -> Result<Vec<Fact>, String> {
         let mut out = Vec::new();
         delta(&mut out, "authority", &authorities(old, before), &authorities(new, after));
         let (old_shapes, old_layouts, old_types) = shapes(old)?;
@@ -834,7 +834,7 @@ fn binding_list(values: &[String]) -> String {
     out.push(']');
     out
 }
-pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
+pub fn certificate(old: &crate::check::CheckedProgram, new: &crate::check::CheckedProgram,
     old_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>,
     units_selected: bool, limit: usize, format: &str, policy: bool, refactor: bool) -> Result<(String, String), String> {
     let report = verified::certificate(old, new, old_units, new_units, policy, refactor)?;
@@ -1023,8 +1023,8 @@ fn authority_fact(fact: &verified::Fact) -> String {
         semantic::quote(&fact.identity), semantic::quote(&gained), semantic::quote(&lost),
         fact.before != "absent", fact.after != "absent")
 }
-pub fn compare(before: &semantic::Catalog, old: &ir::CheckedProgram,
-    after: &semantic::Catalog, new: &ir::CheckedProgram, text_identical: bool, limit: usize, detail: &str) -> Result<String, String> {
+pub fn compare(before: &semantic::Catalog, old: &crate::check::CheckedProgram,
+    after: &semantic::Catalog, new: &crate::check::CheckedProgram, text_identical: bool, limit: usize, detail: &str) -> Result<String, String> {
     let mut selected = detail.to_string();
     if !detail.is_empty() {
         let mut found = Vec::new(); let mut choices = String::new();
@@ -1232,7 +1232,7 @@ pub struct ClosureIdentity {
     pub functions: Vec<usize>,
     pub types: Vec<usize>,
 }
-pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_metadata: bool) -> Result<ClosureIdentity, String> {
+pub fn closure_identity(checked: &crate::check::CheckedProgram, entry: usize, diagnostic_metadata: bool) -> Result<ClosureIdentity, String> {
     let program = checked.program();
     if entry >= program.functions.len() { return Err("E_ENTRY unknown checked function".to_string()); }
     let mut functions: Vec<Option<usize>> = vec![None; program.functions.len()];

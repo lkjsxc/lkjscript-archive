@@ -1,7 +1,8 @@
 //! Narrow equivalence witnesses over independently admitted, closed checked roots.
 //! No source spans, declaration spelling, producer rewrites or execution samples
 //! establish equivalence here.
-use crate::ir::{CheckedProgram, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
+use crate::check::CheckedProgram;
+use crate::ir::{Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn locals(values: &[usize], mapping: &[usize]) -> Vec<usize> {
@@ -283,7 +284,7 @@ fn private_helper(checked: &CheckedProgram, helper: usize, caller: usize) -> boo
     if function.test || function.name == "main" || function.name == "probe"
         || function.authority.is_some() || !function.requires.is_empty() || !function.ensures.is_empty()
         || crate::entry_grants::validate(program, helper).is_ok()
-        || crate::child_image::manifest(checked, helper).is_ok() { return false; }
+        || crate::child_image::manifest_program(checked.program(), helper).is_ok() { return false; }
     for operation in &super::authority_summaries(checked)[helper] {
         if crate::ir::authority_operation(operation) { return false; }
     }

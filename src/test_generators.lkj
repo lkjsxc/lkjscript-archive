@@ -395,7 +395,7 @@ fn check_mutation(
     program: ir::Program,
     store: &mut Option<crate::store::Store>,
     counts: &mut Counts,
-) -> Result<crate::reuse::Checked, Vec<crate::diagnostic::Diagnostic>> {
+) -> Result<crate::check::Checked, Vec<crate::diagnostic::Diagnostic>> {
     if let Some(store) = store {
         let prepared = crate::reuse::Prepared::new(program);
         let mut records = store.records("check", prepared.keys().graph(), prepared.keys().all());
@@ -405,7 +405,7 @@ fn check_mutation(
         result
     } else {
         match check::check_all(program) {
-            Ok(checked) => Ok(crate::reuse::Checked::uncached(checked)),
+            Ok(checked) => Ok(crate::check::Checked::uncached(checked)),
             Err(problems) => Err(problems),
         }
     }
@@ -414,11 +414,11 @@ fn check_mutation(
 // Retained original authority can discharge only exact, unchanged bodies. The
 // checker validates the shared graph before making that comparison.
 fn recheck_mutation(
-    original: &ir::CheckedProgram,
+    original: &crate::check::CheckedProgram,
     program: ir::Program,
     store: &mut Option<crate::store::Store>,
     counts: &mut Counts,
-) -> Result<reuse::Checked, Vec<crate::diagnostic::Diagnostic>> {
+) -> Result<crate::check::Checked, Vec<crate::diagnostic::Diagnostic>> {
     if let Some(store) = store {
         let prepared = reuse::Prepared::new(program);
         let mut records = store.records("check", prepared.keys().graph(), prepared.keys().all());
@@ -436,7 +436,7 @@ fn recheck_mutation(
         match check::recheck_all(original, program) {
             Ok((checked, reused)) => {
                 counts.checked_local_reused += reused;
-                Ok(reuse::Checked::uncached(checked))
+                Ok(crate::check::Checked::uncached(checked))
             }
             Err(problems) => Err(problems),
         }
@@ -446,21 +446,21 @@ fn recheck_mutation(
 // Original checking has already granted authority. The candidate must earn its
 // own verdict before it can replace any native body; failed admission falls back.
 fn select_mutation(
-    original: reuse::Checked,
+    original: crate::check::Checked,
     store: &mut Option<crate::store::Store>,
     counts: &mut Counts,
     inline_limit: Option<usize>,
-) -> reuse::Selection {
+) -> crate::check::Selection {
     let limit = inline_limit.unwrap_or(optimizer::default_limit());
     let rewrite = optimizer::inline(original.program(), limit);
     let Some(candidate) = rewrite.program else {
-        return reuse::Selection::unchanged(original);
+        return crate::check::Selection::unchanged(original);
     };
     counts.inline_attempts += 1;
     counts.inline_calls += rewrite.calls;
     counts.inline_functions += rewrite.functions;
     let result = recheck_mutation(original.checked(), candidate, store, counts);
-    let selected = reuse::Selection::after_check(original, result);
+    let selected = crate::check::Selection::after_check(original, result);
     if selected.rejected() {
         counts.inline_rejected += 1;
     } else {
@@ -477,7 +477,7 @@ fn inline_setting(limit: Option<usize>) -> String {
 }
 
 fn emit_mutation(
-    checked: &crate::reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &runtime::Runtime,
     store: &mut Option<crate::store::Store>,
     counts: &mut Counts,
@@ -502,7 +502,7 @@ fn execute_ir(
     world: &mut World,
     executable: &File,
     path: &str,
-    selection: &reuse::Selection,
+    selection: &crate::check::Selection,
     runtime: &runtime::Runtime,
     store: &mut Option<crate::store::Store>,
     counts: &mut Counts,
@@ -894,7 +894,7 @@ fn self_test(world: &mut World) -> Result<(), String> {
     let mut store: Option<crate::store::Store> = None;
     let mut counts = Counts::new();
     for limit in vec![Some(0usize), Some(64usize)] {
-        let selected = select_mutation(reuse::Checked::uncached(check::check_all(checked.program().clone()).unwrap()), &mut store, &mut counts, limit);
+        let selected = select_mutation(crate::check::Checked::uncached(check::check_all(checked.program().clone()).unwrap()), &mut store, &mut counts, limit);
         let (kind, left, right) = execute_ir(world, &executable, diagnostic_path, &selected, &runtime, &mut store, &mut counts)?;
         if kind != "trap-equal" || left.stderr.len() <= 1200 || left.stderr != right.stderr || left.line >= 777 {
             return Err(format!("E_MUTATION original trapped IR identity lost: {kind} {} {}", display(&left.stderr), display(&right.stderr)));

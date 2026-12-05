@@ -119,7 +119,15 @@ Its separate admission payload binds the exact input, checked body and
 dependencies. Store authentication binds the exact compiler producer, private
 key domain, namespace and lookup key as well as payload bytes. The private
 `ProofDomain` and `VerifiedPayload` types preserve those bindings; a caller
-cannot substitute a boolean claiming verification.
+cannot substitute a boolean claiming verification. Authentication alone also cannot
+prove that a caller-selected key belongs to the trusted driver. The pure checker
+only restores an interface with an exact receipt minted from a previously checked
+interface. The production CLI is mounted inside the fixed checker facade and
+uses its ancestor-scoped restoration operation after selecting the private
+store and authenticated input claims; ordinary same-crate modules and unit
+consumers cannot access this operation. The pure facade has no CLI child.
+Neither a raw header nor a newly authenticated caller-selected claim creates
+checker authority.
 
 A wrong producer, key, unit, input, dependency, namespace, payload or framing
 cannot grant admission. A damaged cache entry is discarded and independently

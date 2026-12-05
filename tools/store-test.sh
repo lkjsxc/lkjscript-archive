@@ -76,7 +76,8 @@ same_build cold
 (( $(field "$test_directory/cold.log" store_writes) > 0 )) || fail "cold store wrote no entries"
 same_build warm
 (( $(field "$test_directory/warm.log" store_hits) > 0 )) || fail "warm store reused no entries"
-(( $(field "$test_directory/warm.log" checked_reused) > 0 )) || fail "warm bodies were not reused"
+(( $(field "$test_directory/warm.log" checked_reused) == 0 )) || fail "untrusted body record was reused"
+(( $(field "$test_directory/warm.log" checked_rechecked) > 0 )) || fail "warm bodies were not rechecked"
 (( $(field "$test_directory/warm.log" parse_files_parsed) == 0 )) || fail "unchanged authored files were parsed again"
 (( $(field "$test_directory/warm.log" parse_files_reused) > 0 )) || fail "authored file parsing was not reused"
 (( $(field "$test_directory/warm.log" emitted_reused) > 0 )) || fail "warm native functions were not reused"
@@ -588,7 +589,7 @@ for pass in first repeated; do
     (( $(field "$test_directory/resource-$pass.log" test_reused) == 0 )) ||
         fail "transient resource failure was reused"
     if [[ "$pass" == repeated ]]; then
-        (( $(field "$test_directory/resource-$pass.log" checked_reused) > 0 )) ||
+        (( $(field "$test_directory/resource-$pass.log" store_hits) > 0 )) ||
             fail "descriptor refusal disabled the store"
     fi
 done
@@ -601,7 +602,7 @@ grep -q '"checkStatus":0,"status":0,"stdoutHex":"34320a"' "$test_directory/resou
     fail "resource failure became a reusable observation"
 
 # An explicit raw runtime can inspect kernel allocation outcomes. Its code and
-# checked bodies remain reusable, but its executions are not closed observations.
+# body checking remains independent, but its executions are not closed observations.
 for pass in cold warm; do
     "$compiler" batch "$test_directory/resource-batch" --engines native,interpreter --roundtrip \
         --runtime-source library/runtime.lkj --store "$store" --store-key "$key" --stats \
@@ -611,8 +612,10 @@ for pass in cold warm; do
     (( $(field "$test_directory/runtime-$pass.log" test_reused) == 0 )) ||
         fail "explicit runtime execution was reused"
 done
-(( $(field "$test_directory/runtime-warm.log" checked_reused) > 0 )) ||
-    fail "explicit runtime disabled independent body reuse"
+(( $(field "$test_directory/runtime-warm.log" checked_reused) == 0 )) ||
+    fail "explicit runtime reused untrusted admission"
+(( $(field "$test_directory/runtime-warm.log" checked_rechecked) > 0 )) ||
+    fail "explicit runtime did not recheck bodies"
 
 # Whole-image identity includes exact runtime-source bytes, even a harmless edit.
 cp library/runtime.lkj "$test_directory/runtime.lkj"

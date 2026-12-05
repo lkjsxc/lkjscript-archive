@@ -293,7 +293,7 @@ fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, sta
     else { pending.insert(target, state); }
 }
 
-pub(super) fn proofs(checked: &ir::CheckedProgram, index: usize) -> Vec<super::IndexBoundsProof> {
+pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Vec<super::IndexBoundsProof> {
     let program = checked.program();
     let function = &program.functions[index];
     let mut proved = Vec::new();
