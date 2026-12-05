@@ -437,6 +437,16 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             result.add("contracts", identity, row.clone());
             if !source.is_empty() { result.add("contracts", source, row); }
         }
+        for proof in crate::check::proved_index_bounds(checked, index) {
+            let rule = match proof.evidence {
+                crate::check::IndexBoundsEvidence::GuardRefinedSliceLength => "guard-refined-slice-index-bound",
+            };
+            let row = fact(identity, "checked-ir", "contract-proof",
+                &format!("kind=index-bounds scope=checked-index-site site={:016x} descriptor={} projection={} index={} minimum={} rule={rule} enforcement=runtime",
+                    proof.site, proof.descriptor, proof.projection, proof.index, proof.minimum));
+            result.add("contracts", identity, row.clone());
+            if !source.is_empty() { result.add("contracts", source, row); }
+        }
         for (callee, cleanup) in &relations[index].calls {
             let target = &catalog.instance_ids[*callee];
             let detail = format!("caller={} cleanup={}", semantic::quote(identity), cleanup);

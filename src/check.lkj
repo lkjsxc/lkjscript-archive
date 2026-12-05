@@ -10,6 +10,7 @@ mod dyn_objects;
 mod image_data;
 mod spec_contracts;
 mod spec_flow;
+mod spec_index;
 pub fn proved_result_lower_bounds(checked: &CheckedProgram, function: usize) -> Vec<(usize, u64, u64)> {
     spec_contracts::proved_result_lower_bounds(checked, function)
 }
@@ -31,6 +32,20 @@ pub struct CallRequiresProof {
 }
 pub fn proved_call_requires(checked: &CheckedProgram, caller: usize) -> Vec<CallRequiresProof> {
     spec_contracts::proved_call_requires(checked, caller)
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum IndexBoundsEvidence { GuardRefinedSliceLength }
+/// One ordinary checked slice index projection with an independently derived bound.
+pub struct IndexBoundsProof {
+    pub site: usize,
+    pub descriptor: usize,
+    pub projection: usize,
+    pub index: u64,
+    pub minimum: u64,
+    pub evidence: IndexBoundsEvidence,
+}
+pub fn proved_index_bounds(checked: &CheckedProgram, function: usize) -> Vec<IndexBoundsProof> {
+    spec_index::proofs(checked, function)
 }
 pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;
