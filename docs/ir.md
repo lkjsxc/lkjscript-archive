@@ -324,6 +324,47 @@ that argument predicate when the particular call is reached; it does not remove
 either runtime guard, prove other clauses, or establish termination. Runtime
 check elision needs a separately hardened admission authority.
 
+A separate guard-refinement analysis proves a lower bound on the length of
+one live immutable slice descriptor. It accepts only an immutable local of
+shared reference to an immutable slice, with no descriptor storage address
+taken, and either a parameter or one supported descriptor initialization
+(shared slice borrow, exact shared reborrow, whole-local copy/transfer).
+Unsupported producers, mutable storage, repeated writers, changed extents,
+and their dependent descriptor producers are excluded. A copy/transfer into
+a new local does not inherit the old descriptor's bound.
+
+Only independently admitted `VecLen` of an exact shared dereference borrow
+or whole-local copy of that descriptor establishes an observed length.
+The observation and the unsigned literals can pass through nonmoving whole
+scalar copies and assignments; comparison witnesses can pass through boolean
+copies. True `len >= K`, false `len < K`, true `K <= len`, and false
+`K > len` establish a minimum K. No arithmetic, signed or negative-encoded
+unsigned literal, dynamic index, strict-bound increment, or arbitrary
+call result supplies length evidence. The index must be a nonnegative
+encoded canonical `usize` literal, possibly copied, and the admitted
+nonmoving Read or shared Borrow place must be exactly descriptor, deref,
+index. The proof tests `k < minimum` directly, never increments k or K.
+An empty minimum or maximum unsigned index cannot yield a proof.
+
+Moving/consuming/dropping a descriptor (including conditional drop),
+reassigning it, taking an exclusive loan, and forming a subview discard
+affected evidence; loans to descriptor storage disqualify its origin even
+when created earlier. Checked ownership and loan admission establish the
+remaining shared descriptor's validity. Mutable vectors, subviews, projected
+descriptors, pointer/length pairs and nested index projections are not
+assumed to preserve length. At reachable merges retain agreed origins and
+the minimum of all incoming bounds (absent is zero). Loop entry, backedge
+and exiting transfer reset evidence; dead instructions receive no proof.
+The pass is demand-driven and uses sparse forward facts.
+
+The contracts query identifies each such proof by instruction ordinal,
+descriptor slot, projection ordinal, literal index and minimum with
+`scope=checked-index-site rule=guard-refined-slice-index-bound enforcement=runtime`.
+This is an independently re-derived checked-IR proposition, not serialized
+authority or a proof about a different descriptor, future execution, or
+unchecked producer. Native and interpreter bounds checks remain unchanged.
+Any future elision requires Track E admission-authority hardening.
+
 Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
 with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.
 The independently checked descriptor graph cannot observe the erased receiver.
