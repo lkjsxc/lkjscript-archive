@@ -8,7 +8,7 @@ mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-lending.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export LEAN_PATH="$tmp"
-for module in Scalar Native Input Calls Bundle Lending LendingInput LoanScope LendingCases; do
+for module in Scalar Native Input Calls Bundle Lending LendingInput LoanScope Exclusive LendingCases; do
     "$lean" -DwarningAsError=true -o "$tmp/$module.olean" "formal/$module.lean"
 done
 
@@ -107,3 +107,59 @@ grep -F "tactic 'decide' proved that the proposition" "$tmp/diagnostic" >/dev/nu
 grep -F 'Scope.withinScope rows 2 10 = true' "$tmp/diagnostic" >/dev/null
 expect_refused tests/conformance/fail/lending_callables/escape.lkj 'E_BORROW local conflicts with shared borrow'
 echo 'ok wrong input, static, too-exact and early retirement controls'
+# Positive production boundaries outside the shared theorem.
+# Immutable image storage is permitted under the production shared bound rule.
+sed 's/borrow 5 shared 3 deref index 4/image-ref 5 "formal-static" "6300000000000000"/' "$base" > "$tmp/static-value.lkjir"
+"$compiler" check "$tmp/static-value.lkjir"
+for engine in interpreter native; do
+    "$compiler" run "$tmp/static-value.lkjir" --engine "$engine" > "$tmp/value"
+    printf '99\n' > "$tmp/expected"
+    cmp "$tmp/value" "$tmp/expected"
+done
+quote_ir "$tmp/static-value.lkjir"
+echo 'example : (selectSite rows 2 10).isNone = true := by decide' >> "$tmp/Actual.lean"
+kernel
+
+# Inference tracks the normal path even when the concrete index will trap.
+sed 's/^@1:55 int 4 0$/@1:55 int 4 2/' "$base" > "$tmp/index2.lkjir"
+"$compiler" check "$tmp/index2.lkjir"
+for engine in interpreter native; do
+    if "$compiler" run "$tmp/index2.lkjir" --engine "$engine" > "$tmp/trap" 2>&1; then exit 1; fi
+    grep -F 'R0003 index out of bounds' "$tmp/trap"
+done
+quote_ir "$tmp/index2.lkjir"
+echo 'example : summary rows 2 10 = some (1, 6, 8, 9, ⟨.bound, 1⟩, ⟨1, [2]⟩) := by decide' >> "$tmp/Actual.lean"
+kernel
+
+# Exact transfer of an existing exclusive argument in the FnMut adapter.
+exclusive="$tmp/exclusive.lkjir"
+"$compiler" ir tests/conformance/pass/lending_callables/26-hrtb-exclusive.lkj -o "$exclusive"
+"$compiler" check "$exclusive"
+for engine in interpreter native; do
+    "$compiler" run "$exclusive" --engine "$engine" > "$tmp/value"
+    printf '42\n' > "$tmp/expected"; cmp "$tmp/value" "$tmp/expected"
+done
+quote_ir "$exclusive"
+cat >> "$tmp/Actual.lean" <<'LEAN'
+example : (do let s ← selectSiteAs .exclusive rows 3 1
+              return (s.callee, s.first.val, s.second.val, s.dst.val, moveOnly s.body, ← infer s.body)) =
+            some (1, 2, 1, 3, true, ⟨1, []⟩) := by decide
+example : exclusiveObservation rows token [] = some { token with expires := 12 } := by decide
+example : exclusiveObservation rows token [env] = some { token with expires := 12 } := by decide
+-- An alias can occupy a different local, or it can be held outside the caller.
+example : exclusiveObservation rows token [] (some input) = none := by decide
+example : exclusiveObservation rows token [{ input with path := [3] }] = none := by decide
+example : exclusiveObservation rows token [{ input with path := [3, 1, 0] }] = none := by decide
+example : exclusiveObservation rows token [{ input with path := [3, 2] }] =
+            some { token with expires := 12 } := by decide
+LEAN
+kernel
+sed 's/^@8:19 borrow 10 mut 4$/@8:19 borrow 10 mut 2/' "$exclusive" > "$tmp/overlap.lkjir"
+expect_refused "$tmp/overlap.lkjir" 'E_BORROW a conflicts with exclusive borrow held by left'
+# The callee really moves the exclusive argument. Changing this to copy must refuse.
+sed 's/^@12:30 read 2 move 1$/@12:30 read 2 copy 1/' "$exclusive" > "$tmp/copy-mut.lkjir"
+expect_refused "$tmp/copy-mut.lkjir" 'E_MOVE non-Copy value must move'
+quote_ir "$tmp/copy-mut.lkjir"
+echo 'example : (selectSiteAs .exclusive rows 3 1).isNone = true := by decide' >> "$tmp/Actual.lean"
+kernel
+echo 'ok production static fallback, bounds trap and exclusive move/overlap controls'

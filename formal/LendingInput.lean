@@ -4,10 +4,10 @@ import Bundle
 namespace Lkj.Lending
 open Calls Input
 
-private def component (types : List String) (i : Nat) (kind : String) : Option Nat := do
+private def component (types : List String) (i : Nat) (kind : String) (permission : String := "shared") : Option Nat := do
   let row ← types[i]?
-  let ["type", _, k, "shared", target] := words row | none
-  guard (k == kind)
+  let [k, access, target] ← Bundle.typeWords row | none
+  guard (k == kind && access == permission)
   let t ← decimal target.toList
   guard (t < types.length)
   return t
@@ -50,7 +50,24 @@ structure Signature where
   params : List Nat
   result : Nat
 
-private def parseBody (types block : List String) : Option (Signature × Body) := do
+def linearOp : Op n → Bool
+  | .move .. | .assign .. | .drop .. => true
+  | _ => false
+
+def moveOnly (p : Body) : Bool := p.code.all linearOp
+
+private def formalTypes (access : Permission) (types : List String) (params : List Nat)
+    (rty : Nat) (mode : Mode) (source : Nat) : Bool :=
+  match params with
+  | [a, b] =>
+    (component types a "ref").isSome &&
+    match access with
+    | .shared => (component types b "ref").isSome && (component types rty "ref").isSome
+    | .exclusive => (component types b "ref" "mut").isSome && b == rty && mode == .exact && source == 1
+  | _ => false
+
+
+private def parseBody (access : Permission) (types block : List String) : Option (Signature × Body) := do
   let header :: leaf :: body := block | none
   let ["fn", _, "2", ret] := words header | none
   let rty ← decimal ret.toList
@@ -60,17 +77,20 @@ private def parseBody (types block : List String) : Option (Signature × Body) :
     | "bound" => some Mode.bound
     | _ => none
   let source ← decimal input.toList
-  guard (source < 2 && (component types rty "ref").isSome)
+  guard (source < 2)
   let (locals, code) := body.span (fun s => (Bundle.localType s).isSome)
   let localTypes ← locals.mapM Bundle.localType
   let params := localTypes.take 2
-  guard (params.length == 2 && params.all (fun t => (component types t "ref").isSome))
-  guard (localTypes.all (fun t => t == 4 || (component types t "ref").isSome))
+  guard (formalTypes access types params rty mode source)
+  guard (localTypes.all (fun t => t == 4 || (component types t "ref").isSome ||
+    (access == .exclusive && (component types t "ref" "mut").isSome)))
   let ret :: earlier := code.reverse | none
   let ["return", reg] ← Bundle.opWords ret | none
   let r ← slot locals.length reg
   guard (Bundle.localType locals[r] == some rty)
-  return (⟨params, rty⟩, ⟨2, locals.length, ← earlier.reverse.mapM (op types locals),
+  let instructions ← earlier.reverse.mapM (op types locals)
+  guard (access == .shared || instructions.all linearOp)
+  return (⟨params, rty⟩, ⟨2, locals.length, instructions,
     r, ⟨mode,source⟩⟩)
 
 structure Site where
@@ -103,19 +123,24 @@ private def callRow (locals : List String) (line : String) : Option CallRow := d
 private def callAt (block : List String) (pc : Nat) : Option CallRow := do
   let header :: rows := block | none
   let ["fn", _, _, _] := words header | none
+  let rows := match rows with
+    | leaf :: xs => if (words leaf).head? == some "return-leaf" then xs else rows
+    | [] => []
   let (locals, code) := rows.span (fun s => (Bundle.localType s).isSome)
   callRow locals (← code[pc]?)
 
 /-- pc counts instructions after the caller's locals. The complete callee at
     the file's numeric target is parsed, including the declared return leaf.
     Surrounding caller instructions stay under ordinary whole-file checking. -/
-def selectSite (lines : List String) (caller pc : Nat) : Option Site := do
+def selectSiteAs (access : Permission) (lines : List String) (caller pc : Nat) : Option Site := do
   let table ← Bundle.parse lines
   let row ← callAt (← table.bodies[caller]?) pc
-  let (signature, p) ← parseBody table.types (← table.bodies[row.callee]?)
+  let (signature, p) ← parseBody access table.types (← table.bodies[row.callee]?)
   guard (row.params == signature.params && row.result == signature.result)
   return ⟨row.size, row.first, row.second, row.dst, row.callee, p⟩
 
+
+def selectSite := selectSiteAs .shared
 
 def actuals (a b : Ref) (i : Nat) : Ref := if i = 0 then a else b
 
