@@ -99,8 +99,13 @@ structure Loop where
   back : List Transfer
   deriving Repr
 
+private def comparisonEffect (dst lhs rhs : Nat) : Transfer := .forget [dst, lhs, rhs]
+private def negationEffect (dst src : Nat) : Transfer := .forget [dst, src]
+private def branchEffect (src : Nat) : Transfer := .forget [src]
+private def readEffect (dst : Nat) : Transfer := .forget [dst]
+
 def Loop.guardEffects (p : Loop) : List Transfer :=
-  [.forget [p.cmpDst, p.lhs, p.rhs], .forget [p.negDst, p.cmpDst], .forget [p.negDst]]
+  [comparisonEffect p.cmpDst p.lhs p.rhs, negationEffect p.negDst p.cmpDst, branchEffect p.negDst]
 
 def Loop.toRead (p : Loop) := p.guardEffects ++ p.afterGuard
 
@@ -195,6 +200,26 @@ private def transfer : List String → Option Transfer
       return .forget [← natToken d, ← natToken a, ← natToken b]
   | _ => none
 
+/-- Audit projection of the decoder's actual effects, including the structured
+    special cases. Return has no successor, so its consumed result is observed
+    only by this audit. -/
+def transferWrites : Transfer → List Nat
+  | .copy d _ => [d]
+  | .move d a => [d, a]
+  | .forget w => w
+
+def decodedAudit (row : List String) : Option Transfer :=
+  match row with
+  | ["binary", d, op, a, b] =>
+      if op == "\"<\"" || op == "\"<=\"" then do
+        return comparisonEffect (← natToken d) (← natToken a) (← natToken b)
+      else transfer row
+  | ["unary", d, "\"!\"", a] => return negationEffect (← natToken d) (← natToken a)
+  | ["if", a] | ["return", a] => return branchEffect (← natToken a)
+  | ["read", d, "copy", _, "deref", "index", _] => return readEffect (← natToken d)
+  | ["loop"] | ["break"] | ["continue"] | ["end"] => some (.forget [])
+  | _ => transfer row
+
 private def isCmp : List String → Bool
   | ["binary", _, op, _, _] => op == "\"<\"" || op == "\"<=\""
   | _ => false
@@ -282,7 +307,7 @@ def parseLoop (rows : List String) (fn : Nat) : Option Loop := do
     initOps := ← pre.mapM transfer, toCmp := guardOps
     cmp := test.cmp, lhs := test.left, rhs := test.right
     cmpDst := test.cmpDst, negDst := test.negDst, afterGuard := ← before.mapM transfer
-    idx := i, slice := s, back := .forget [d] :: (← backedge tys afterRead)
+    idx := i, slice := s, back := readEffect d :: (← backedge tys afterRead)
   }
 
 /-- The consumer selects the function and exact zero-based instruction ordinal.
