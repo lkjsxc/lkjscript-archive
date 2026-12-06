@@ -58,6 +58,6 @@ direction, current results and next actions in status, and contracts in docs/ir.
 and docs/language.md. Record every optimization approach in
 docs/optimization-ledger.md. Git holds other history. Keep other observation ledgers out.
 
-Bind witnesses to emitted IR, call targets and native bytes. Derive return origins
-before substituting aliased actuals. Bind facts to live operands on every incoming
-edge. State file, lifetime, entry and ISA assumptions. Separate client proofs from ABI-sensitive reuse.
+Bind witnesses to emitted IR, callees and native bytes. Resolve return origins before mapping
+aliased actuals. Bind live operands on all incoming edges. State file, lifetime, entry and ISA
+assumptions. Separate client and ABI reuse. Owners prove invariants at publication.
