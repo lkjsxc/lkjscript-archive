@@ -3485,7 +3485,7 @@ impl Builder<'_, '_> {
                 let copy = fields.iter().all(|f| is_copy(&self.compiler.types, f.ty));
                 let ty = self
                     .compiler
-                    .intern(String::new(), ir::TypeKind::Struct { fields, copy });
+                    .intern(String::new(), ir::TypeKind::Struct { must_consume: false, fields, copy });
                 let dst = self.temp(ty);
                 self.emit(
                     ir::Op::Struct {

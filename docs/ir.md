@@ -693,6 +693,29 @@ storage. Replacing an enum or its witness invalidates that fact. Moves or writes
 to an index used by a witness also invalidate it. Joins retain only common facts.
 Instruction shapes and type indices are validated even on unreachable paths.
 
+### Standalone must-consume structs (D5 prototype)
+
+The text type shape `struct consume` is a non-Copy struct with exactly one
+non-Copy field. It carries an authenticated type flag (binary type tag 47);
+ordinary `struct move` and `struct copy` remain unchanged. No other type
+may refer to this marked type as an owned child, reference, collection element,
+or indirect callable/interface signature. Dyn witnesses cannot erase it.
+Direct function parameters and results can carry it. The checker refuses
+intrinsic operands/results of this type and payload replacement through its
+place.
+
+Normal drop/drop-if of a live marked local requires the sole field to be
+definitely moved. Dropping its live projected field directly is also refused.
+A whole-value move transfers the obligation; a field move is an explicit
+discharge, and a conditionally absent token or already extracted shell may
+be cleaned up. The rule uses existing possible/definite ownership at branch
+joins and normal returns, without hidden continuation state. A join may
+conservatively refuse when existing facts cannot prove extraction on every
+live path. Trap edges are exempt, as with ordinary cleanup. The flag does not
+establish a protocol's behavioral law, trap freedom, liveness or cross-process
+rollback; those require separate evidence. Backends have no new execution
+operation.
+
 ## Interior mutation
 
 A shared reference freezes only the bytes outside cells. `cell_get` and

@@ -1,4 +1,5 @@
 // Traps terminate; unlike ordinary cancellation they do not unwind.
+#[must_consume]
 struct Pending { request: Box<i64> }
 struct Traced { out: Stdout }
 impl Drop for Traced {

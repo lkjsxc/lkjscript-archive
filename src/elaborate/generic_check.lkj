@@ -522,6 +522,7 @@ impl Compiler<'_> {
         self.types.push(ir::Type {
             name: format!("$rigid:{name}:{id}"),
             kind: ir::TypeKind::Struct {
+                must_consume: false,
                 fields: Vec::new(),
                 copy: false,
             },
@@ -735,6 +736,7 @@ impl Compiler<'_> {
         }
         if name == "Copy" {
             self.types[ty].kind = ir::TypeKind::Struct {
+                must_consume: false,
                 fields: Vec::new(),
                 copy: true,
             };

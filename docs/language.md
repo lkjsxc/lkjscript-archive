@@ -532,6 +532,35 @@ outputs may shorten static literals. Explicit static input/local/field/alias/bou
 constraints or mixed static/dynamic source output annotations remain unsupported; own a text label as String instead of a &'static str field, take the constructor input as &str, and construct the owned field with label.to_string().
 Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/static_view.lkj).
 
+### Standalone must-consume obligations (D5 prototype)
+
+```rust
+#[must_consume]
+struct Pending { request: Box<i64> }
+fn settle(pending: Pending) -> i64 {
+    let request = pending.request;
+    *request
+}
+```
+
+A marked struct is an affine obligation, not a destructor. Move it to another
+local, return it, or transfer it to a direct call. On every normal exit the
+owner must either have transferred the complete token or explicitly moved its
+sole non-Copy payload out. An implicit or explicit drop of a live token is
+`E_OBLIGATION`; an already extracted shell may be destroyed. This small
+calculus excludes nesting (including containers), references to the token,
+dynamic erasure and custom Drop; it rejects replacing the payload through the
+token's place. It is not a general linear container or continuation type.
+
+Cancellation is still ordinary authored control flow. The type prevents silently
+discarding the token, not a dishonest settlement that extracts it without
+compensating the recipient. Pin such a law to the exact provider separately.
+Traps, including panic, retain the language's existing no-unwind behavior and
+are outside this normal-exit obligation. No scheduler or suspension guarantee
+is added. See the two-recipient pipe specimen in
+[tests/fixtures/cancel-delivery](../tests/fixtures/cancel-delivery) and run
+`bash tools/cancel-delivery-test.sh` after bootstrap.
+
 ## Inference, generics and traits
 
 **Default type arguments.** Named structs, enums, and type aliases may give

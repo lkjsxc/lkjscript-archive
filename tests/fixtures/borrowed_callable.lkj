@@ -199,7 +199,7 @@ fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
     let clock = program.types.len() - 1usize;
     program.types[clock] = ir::Type { name: "Clock".to_string(), kind: TypeKind::Clock };
     let owner = program.types.len();
-    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct {
+    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct { must_consume: false,
         fields: vec![ir::Field { name: "clock".to_string(), ty: clock }], copy: false,
     } });
     let owner_ref = program.types.len();

@@ -169,7 +169,7 @@ pub fn is_copy(types: &[Type], ty: usize) -> bool {
                 }
             }
             TypeKind::Array { inner, .. } => pending.push(*inner),
-            TypeKind::Struct { fields, copy } => {
+            TypeKind::Struct { fields, copy, .. } => {
                 if !copy {
                     return false;
                 }
@@ -1873,6 +1873,9 @@ fn check_intrinsic(
     for arg in args {
         ts.push(local_type(function, *arg, line)?);
     }
+    if must_consume(types, dt) || ts.iter().any(|ty| must_consume(types, *ty)) {
+        return Err(error(line, "E_OBLIGATION", "intrinsics cannot transfer or discharge an obligation"));
+    }
     let inner = |t: usize| -> usize {
         match types[t].kind {
             TypeKind::Ref { inner, .. } => inner,
@@ -1955,7 +1958,7 @@ fn check_intrinsic(
                     {
                         text_ref(variants[0].fields[0].ty)
                             && matches!(&types[variants[1].fields[0].ty].kind,
-                        TypeKind::Struct { fields, copy: true } if fields.is_empty())
+                        TypeKind::Struct { fields, copy: true, .. } if fields.is_empty())
                     }
                     _ => false,
                 }
@@ -3042,6 +3045,9 @@ fn check_function_body(
                 });
             }
             Op::Assign { place, src } => {
+                if !place.projections.is_empty() && must_consume(types, function.locals[place.local].ty) {
+                    return Err(error(line, "E_OBLIGATION", "cannot replace an obligation payload"));
+                }
                 if !place.projections.is_empty() || state.maybe_live.at(place.local) {
                     access(
                         &state,
@@ -3179,6 +3185,19 @@ fn check_function_body(
                 )?;
                 if conditional && state.definitely_moved.iter().any(|moved| moved == place) {
                     continue;
+                }
+                // A successful field move discharges a standalone obligation.
+                // Ordinary destruction (including direct field destruction) does not.
+                if must_consume(types, function.locals[place.local].ty) {
+                    let mut payload = Place::local(place.local);
+                    payload.projections.push(Projection::Field(0));
+                    if !place.projections.is_empty()
+                        || !state.definitely_moved.iter().any(|moved| moved == &payload)
+                    {
+                        return Err(error(line, "E_OBLIGATION", &format!(
+                            "cannot drop {}: live must-consume obligation; move its payload in a discharging operation",
+                            place_name(types, function, place))));
+                    }
                 }
                 let pt = place_type(types, function, place).unwrap();
                 if facts.destructors[pt] {
@@ -3861,6 +3880,10 @@ impl TypeFacts {
     }
 }
 
+fn must_consume(types: &[Type], ty: usize) -> bool {
+    matches!(types[ty].kind, TypeKind::Struct { must_consume: true, .. })
+}
+
 fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     let expected = primitives();
     if types.len() < expected.len() {
@@ -3892,9 +3915,20 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             if child >= types.len() {
                 return Err(error(1, "E_IR", "unknown type reference"));
             }
+            // The initial obligation calculus deliberately has no nested,
+            // borrowed or erased obligations. Direct call signatures carry
+            // the exact standalone owner type.
+            if must_consume(types, child) {
+                return Err(error(1, "E_OBLIGATION", "must-consume type cannot be nested or borrowed"));
+            }
         }
     }
     for ty in types {
+        if let TypeKind::Struct { must_consume: true, fields, copy } = &ty.kind {
+            if *copy || fields.len() != 1 || is_copy(types, fields[0].ty) {
+                return Err(error(1, "E_OBLIGATION", "must-consume requires one affine field and a non-Copy owner"));
+            }
+        }
         match &ty.kind {
             TypeKind::Ref {
                 inner,
@@ -4113,6 +4147,11 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
                 "E_TYPE",
                 "destructor must have signature fn(&mut T) -> ()",
             ));
+        }
+    }
+    for witness in &program.dyn_witnesses {
+        if witness.payload < program.types.len() && must_consume(&program.types, witness.payload) {
+            return Err(error(1, "E_OBLIGATION", "must-consume type cannot be erased"));
         }
     }
     image_data::check(program)?;

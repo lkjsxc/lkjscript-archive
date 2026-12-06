@@ -45,7 +45,7 @@ fn events_result(types: &[Type], ty: usize) -> bool {
     let TypeKind::Enum { variants, copy: false } = &types[ty].kind else { return false; };
     if variants.len() != 2 || variants[0].fields.len() != 1 || variants[1].fields.len() != 1 || variants[1].fields[0].ty != I64 { return false; }
     let TypeKind::Vec { inner } = types[variants[0].fields[0].ty].kind else { return false; };
-    matches!(&types[inner].kind, TypeKind::Struct { fields, copy: true }
+    matches!(&types[inner].kind, TypeKind::Struct { fields, copy: true, .. }
         if fields.len() == 2 && fields[0].ty == U64 && fields[1].ty == U8)
 }
 fn files(types: &[Type], ty: usize) -> bool {
@@ -54,13 +54,13 @@ fn files(types: &[Type], ty: usize) -> bool {
 fn message_result(types: &[Type], ty: usize) -> bool {
     let TypeKind::Enum { variants, copy: false } = &types[ty].kind else { return false; };
     if variants.len() != 2 || variants[0].fields.len() != 1 || variants[1].fields.len() != 1 || variants[1].fields[0].ty != I64 { return false; }
-    matches!(&types[variants[0].fields[0].ty].kind, TypeKind::Struct { fields, copy: false }
+    matches!(&types[variants[0].fields[0].ty].kind, TypeKind::Struct { fields, copy: false, .. }
         if fields.len() == 2 && fields[0].ty == U64 && files(types, fields[1].ty))
 }
 fn pipe_result(types: &[Type], ty: usize) -> bool {
     let TypeKind::Enum { variants, copy: false } = &types[ty].kind else { return false; };
     if variants.len() != 2 || variants[0].fields.len() != 1 || variants[1].fields.len() != 1 || variants[1].fields[0].ty != I64 { return false; }
-    matches!(&types[variants[0].fields[0].ty].kind, TypeKind::Struct { fields, copy: false }
+    matches!(&types[variants[0].fields[0].ty].kind, TypeKind::Struct { fields, copy: false, .. }
         if fields.len() == 2 && types[fields[0].ty].kind == TypeKind::File && types[fields[1].ty].kind == TypeKind::File)
 }
 pub(super) fn signature(

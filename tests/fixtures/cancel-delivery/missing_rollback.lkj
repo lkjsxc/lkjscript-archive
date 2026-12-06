@@ -18,13 +18,16 @@ impl Recipient {
     }
 }
 
-// An ordinary affine value today. Its implicit destruction is not rollback.
+// An obligation: ordinary destruction is not protocol rollback.
+#[must_consume]
 struct Pending { request: Box<i64> }
 fn complete(pending: Pending, r2: &mut Recipient, parcel: Parcel) {
-    r2.receive(parcel, *pending.request, b'B');
+    let request = pending.request;
+    r2.receive(parcel, *request, b'B');
 }
 fn compensate(pending: Pending, r1: &mut Recipient) {
-    r1.rollback(*pending.request);
+    let request = pending.request;
+    r1.rollback(*request);
 }
 
 fn deliver(cancel: bool, request: i64, first: Parcel, second: Parcel,

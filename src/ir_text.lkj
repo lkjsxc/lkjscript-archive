@@ -867,10 +867,14 @@ pub fn read(text: &str) -> Result<Program> {
                             reference: number(&words, 4, line)?,
                         }
                     }
-                    "struct" => TypeKind::Struct {
-                        copy: flag(&words, 3, "copy", "move", line)?,
-                        fields: fields(&words, 4, line)?,
-                    },
+                    "struct" => {
+                        let must_consume = words.len() > 3 && words[3] == "consume";
+                        TypeKind::Struct {
+                            copy: !must_consume && flag(&words, 3, "copy", "move", line)?,
+                            must_consume,
+                            fields: fields(&words, 4, line)?,
+                        }
+                    }
                     "enum" => {
                         exact(&words, 4, line)?;
                         TypeKind::Enum {
@@ -1306,8 +1310,8 @@ pub fn write(program: &Program) -> String {
                 "guard {} {reference}",
                 if *mutable { "mut" } else { "shared" }
             )),
-            TypeKind::Struct { fields, copy } => {
-                text.push_str(if *copy { "struct copy" } else { "struct move" });
+            TypeKind::Struct { fields, copy, must_consume } => {
+                text.push_str(if *must_consume { "struct consume" } else if *copy { "struct copy" } else { "struct move" });
                 write_fields(&mut text, fields);
             }
             TypeKind::Enum { variants, copy } => {
