@@ -382,7 +382,26 @@ fn check_unit_inner(
     let facts = super::TypeFacts::new(&program);
     for index in 0usize..program.functions.len() {
         if !imported[index] {
-            if restrict { super::check_sealed_function(&program, &program.functions[index], &denied)?; }
+            if restrict {
+                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &denied) {
+                    if error.code == "E_SEAL" {
+                        error.message.push_str(&format!(" (function {} emitted in unit {name})", program.functions[index].name));
+                        // The template row may be located in the owner's source.
+                        // Also show a real local call/bind site when one exists.
+                        for caller in &program.functions {
+                            if let Some(site) = caller.body.iter().find(|row| matches!(row.op,
+                                ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } if function == index)) {
+                                if let Some(path) = program.sources.get(site.file.unwrap_or(caller.file)) {
+                                    error.message.push_str(&format!(", referenced by {} at {path}:{}:{}", caller.name, site.line, site.column));
+                                }
+                                break;
+                            }
+                        }
+                        error.message.push_str(". Move the representation operation into a nongeneric owner function.");
+                    }
+                    return Err(error);
+                }
+            }
             super::check_function(&program, &program.functions[index], &facts)?;
         }
     }
@@ -506,4 +525,24 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
         }
     }
     Ok(UnitBindings { seals, imported, origins, known_effects, dependencies })
+}
+
+
+/// Producer diagnostic for a declared public template which may be emitted by
+/// a dependent. Ordinary unit admission checks the actual specialized body.
+pub(crate) fn template_seal_diagnostics(checked: &super::CheckedProgram,
+    templates: &[(usize, String)]) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let program = checked.program();
+    if templates.is_empty() || !program.types.iter().any(|ty| ty.sealed()) { return diagnostics; }
+    let denied: Vec<bool> = program.types.iter().map(|ty| ty.sealed()).collect();
+    for (index, name) in templates {
+        if let Err(mut problem) = super::check_sealed_function(program, &program.functions[*index], &denied) {
+            if problem.code == "E_SEAL" {
+                problem.message.push_str(&format!(" in generic function {name}, which can be emitted in a dependent unit. Move the representation operation into a nongeneric owner function."));
+                diagnostics.push(problem);
+            }
+        }
+    }
+    diagnostics
 }

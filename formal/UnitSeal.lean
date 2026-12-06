@@ -66,7 +66,7 @@ structure Place where
   deriving DecidableEq, Repr
 
 inductive Action
-  | construct | project | borrow | destructure | matchTag | initialize | intrinsic
+  | construct | project | borrow | destructure | matchTag | initialize | intrinsic | contract
   deriving DecidableEq, Repr
 
 structure Use where

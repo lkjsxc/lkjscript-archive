@@ -24,33 +24,31 @@ compile() {
 
 for m in Scalar Native Input UnitSeal UnitSealRows; do compile "$m" "formal/$m.lean"; done
 
-quote() {
-    "$lean" --run formal/QuoteIR.lean "$fixtures/$1.lkjir" "$tmp/$2.lean" UnitSealRows "$2"
-    compile "$2" "$tmp/$2.lean"
-}
 
-quote even EvenOwner
-quote honest Honest
-quote foreign_construct Foreign
-quote obligation Delivery
-quote honest_discharge Discharge
-quote foreign_extract Extract
-
-quote vault Vault
-quote choices Choices
-quote nested_read NestedRead
-quote nested_borrow NestedBorrow
-quote nested_whole NestedWhole
-quote nested_image NestedImage
-quote bound_owner BoundOwner
-quote bound_client BoundClient
-quote dyn_owner DynOwner
-quote dyn_client DynClient
-quote choice_owner ChoiceOwner
-quote choice_tag ChoiceTag
-quote choice_construct ChoiceBuild
-quote choice_test ChoiceTest
-quote choice_intrinsic ChoiceIntrinsic
-
+# Quote the exact cases table as well as every raw file. The checked name
+# lookup is driven by those quoted manifest rows, independent of file order.
+modules=()
+entries=()
+for file in "$fixtures"/*.lkjir; do
+    stem=${file##*/}
+    stem=${stem%.lkjir}
+    [[ $stem =~ ^[A-Za-z0-9_]+$ ]] || exit 1
+    mod="UnitSealFile_$stem"
+    modules+=("$mod")
+    entries+=("(\"$stem\", $mod.rows)")
+    "$lean" --run formal/QuoteIR.lean "$file" "$tmp/$mod.lean" UnitSealRows "$mod"
+    compile "$mod" "$tmp/$mod.lean"
+done
+"$lean" --run formal/QuoteIR.lean "$fixtures/cases.tsv" "$tmp/UnitSealCases.lean" UnitSealRows UnitSealCases
+compile UnitSealCases "$tmp/UnitSealCases.lean"
+{
+    printf 'import %s\n' UnitSealCases "${modules[@]}"
+    echo 'namespace UnitSealCases'
+    echo 'def files : List (String × List String) := ['
+    (IFS=,; echo "${entries[*]}")
+    echo ']'
+    echo 'end UnitSealCases'
+} > "$tmp/UnitSealFiles.lean"
+compile UnitSealFiles "$tmp/UnitSealFiles.lean"
 compile UnitSealControls formal/UnitSealControls.lean
 echo 'Unit seals: linked access theorem and decoded two-unit controls checked'

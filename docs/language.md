@@ -532,6 +532,25 @@ outputs may shorten static literals. Explicit static input/local/field/alias/bou
 constraints or mixed static/dynamic source output annotations remain unsupported; own a text label as String instead of a &'static str field, take the constructor input as &str, and construct the owned field with label.to_string().
 Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/static_view.lkj).
 
+### Sealed structs and enums
+
+Use `#[sealed]` on a nongeneric struct or enum whose representation belongs
+to its defining checking unit. Only that unit may construct it, inspect
+fields or variants, or borrow into its representation. Other units can hold
+the value, pass it through their own functions and call exported owner
+operations. For example, an owner can export a constructor that checks an
+integer is even and a reader that takes `&Even`. A client may forward the
+`Even` it receives. The IR checker rejects a client constructor even if
+the producer writes raw IR. A `#[must_consume]` declaration receives the
+same owner binding automatically.
+
+Field visibility continues to govern source modules. Ordinary generic
+functions, methods and derives can generate bodies in a dependent unit.
+An explicit seal makes the stronger unit boundary a declaration choice.
+A consumer-generated body that needs private fields must call an exported
+nongeneric owner operation. The defining and consuming functions of a
+standalone source program share one checking unit.
+
 ### Standalone must-consume obligations (D5 prototype)
 
 ```rust

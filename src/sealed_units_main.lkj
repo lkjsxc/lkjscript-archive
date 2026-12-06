@@ -16,7 +16,6 @@ mod unit_interpreter;
 
 use check::units::{self, CheckedUnit, Import};
 use diagnostic::Diagnostic;
-use std::collections::BTreeMap;
 
 fn load(world: &mut World, stem: &str) -> ir::Program {
     let mut directory = world.directory("tests/fixtures/sealed-units").unwrap();
@@ -31,21 +30,7 @@ fn load(world: &mut World, stem: &str) -> ir::Program {
 fn no_imports() -> Vec<Import> { Vec::new() }
 
 fn imports(owner: &CheckedUnit, client: &ir::Program) -> Import {
-    let interface = owner.interface();
-    let mut available = BTreeMap::new();
-    for (id, ty) in interface.program().types.iter().enumerate() { available.insert(ty.name.clone(), id); }
-    let mut types = Vec::new();
-    for (target, ty) in client.types.iter().enumerate() {
-        if let Some(source) = available.get(&ty.name) { types.push((*source, target)); }
-    }
-    let mut functions = Vec::new();
-    for (target, function) in client.functions.iter().enumerate() {
-        if function.body.is_empty() {
-            let source = interface.program().functions.iter().position(|f| f.name == function.name).unwrap();
-            functions.push((source, target));
-        }
-    }
-    Import { interface: interface.clone(), types, functions }
+    unit_interpreter::named_import(owner, client).unwrap()
 }
 
 fn describe(error: &Diagnostic) -> String {

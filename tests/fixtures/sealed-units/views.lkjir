@@ -1,0 +1,18 @@
+lkjscript-ir 1
+type "()" unit
+type "bool" bool
+type "i32" int 32 signed
+type "i64" int 64 signed
+type "usize" int 64 unsigned
+type "u8" int 8 unsigned
+type "f64" f64
+type "str" str
+type "&str" ref shared 7
+type "View" struct sealed copy "text" 8
+fn "make_view" 0 9 from static
+local "s" 8 let
+local "v" 9 let
+@10 text 0 "2a"
+@11 struct 1 0
+@12 return 1
+endfn

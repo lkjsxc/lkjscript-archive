@@ -80,13 +80,15 @@ for vis in pub 'pub(crate)' 'pub(super)' 'pub(in crate)'; do
 done
 sed 's/pub(self)/pub(in self)/' "$fixtures/module_payload.lkj" > "$work/private-region.lkj"
 passes_scalar private-region "$work/private-region.lkj" 41
-# Use an otherwise unused generic declaration: validation must precede instantiation.
+# Validate unused declarations before any function references them.
 cat > "$work/unused.lkj" <<'SOURCE'
 #[must_consume]
-struct Pending<T>(pub T);
+struct Pending(pub i64);
 fn main() {}
 SOURCE
-fails_at unused "$work/unused.lkj" '2:19: E_OBLIGATION must-consume payload Pending.0 must be private'
+fails_at unused "$work/unused.lkj" '2:16: E_OBLIGATION must-consume payload Pending.0 must be private'
+sed 's/struct Pending(pub i64);/struct Pending<T>(T);/' "$work/unused.lkj" > "$work/unused-generic.lkj"
+fails_at unused-generic "$work/unused-generic.lkj" '1:1: E_OBLIGATION must-consume requires a nongeneric declaring owner'
 sed 's/super::settle(pending)/{ let request = pending.request; *request }/' "$fixtures/module_payload.lkj" > "$work/child.lkj"
 fails_at child "$work/child.lkj" 'E_OBLIGATION only the defining module may access must-consume payload Pending.request'
 # A named tuple pattern reaches field access; a plain tuple pattern is

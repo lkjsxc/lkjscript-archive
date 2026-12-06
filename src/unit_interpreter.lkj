@@ -17,6 +17,33 @@ fn problem(message: &str) -> Diagnostic {
     Diagnostic::new(Span::default(), "E_UNIT_LINK", message)
 }
 
+/// Convenience binding for raw input files. Empty function headers request
+/// an exact provider export. The unit binder verifies all mapped signatures,
+/// nominal types, destructor registrations and header/body boundaries.
+pub fn named_import(provider: &CheckedUnit, client: &ir::Program) -> Result<Import, Diagnostic> {
+    let interface = provider.interface();
+    let mut names = BTreeMap::new();
+    for (index, ty) in interface.program().types.iter().enumerate() {
+        if names.insert(ty.name.clone(), index).is_some() { return Err(problem("ambiguous provider type")); }
+    }
+    let mut types = Vec::new();
+    for (index, ty) in client.types.iter().enumerate() {
+        if let Some(source) = names.get(&ty.name) { types.push((*source, index)); }
+    }
+    let mut exports = BTreeMap::new();
+    for (index, function) in interface.program().functions.iter().enumerate() {
+        exports.insert(function.name.clone(), index);
+    }
+    let mut functions = Vec::new();
+    for (index, function) in client.functions.iter().enumerate() {
+        if function.body.is_empty() {
+            let source = exports.get(&function.name).ok_or_else(|| problem("client header names an unavailable export"))?;
+            functions.push((*source, index));
+        }
+    }
+    Ok(Import { interface: interface.clone(), types, functions })
+}
+
 fn append_indices(indices: &mut [Option<usize>], start: usize) {
     let mut next = start;
     for i in 0usize..indices.len() {
@@ -131,10 +158,19 @@ pub fn link_provider(name: &str, mut client: ir::Program, provider: &CheckedUnit
 }
 
 impl Image {
+    pub fn program(&self) -> &ir::Program { &self.program }
+    pub fn run_granted<H: interpreter::Host>(&self, entry: usize, grants: &[ir::EntryGrant], host: &mut H)
+        -> Result<interpreter::RunResult, interpreter::RunError> {
+        let index = self.entry_index(entry);
+        interpreter::run_with_origins_and_grants(&self.program, index, &self.function_units, &self.type_units, grants, host)
+    }
+    fn entry_index(&self, entry: usize) -> usize {
+        if entry < self.client_functions { entry } else { self.program.functions.len() }
+    }
     pub fn run<H: interpreter::Host>(&self, entry: usize, arguments: &[u64], host: &mut H)
         -> Result<interpreter::RunResult, interpreter::RunError> {
         // The public entry is always a symbol selected in the client's input.
-        let index = if entry < self.client_functions { entry } else { self.program.functions.len() };
+        let index = self.entry_index(entry);
         interpreter::run_with_unit_origins(&self.program, index, arguments, host, &self.function_units, &self.type_units)
     }
 }

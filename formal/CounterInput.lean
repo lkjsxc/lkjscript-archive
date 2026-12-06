@@ -134,7 +134,7 @@ def decode (lines : List String) : Option Program := do
   let ["source ",path,""] := splitChar '"' firstSource | none
   guard (!path.isEmpty)
   let t ← Bundle.parse lines
-  guard (t.types[20]? == some "type \"Counter\" struct move \"low\" 5 \"carry\" 1 \"cache\" 3" &&
+  guard (t.types[20]? == some "type \"Counter\" struct sealed move \"low\" 5 \"carry\" 1 \"cache\" 3" &&
     t.types[21]? == some "type \"&mut t20\" ref mut 20" && t.types[22]? == some "type \"&t20\" ref shared 20")
   let [make, incr, read, probe] := t.bodies | none
   return #[← readFunction 0 "fn \"make\" 1 20" (some 3) make,

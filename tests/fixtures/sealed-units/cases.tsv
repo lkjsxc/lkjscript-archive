@@ -16,3 +16,5 @@ choices	choice_construct	85
 choices	choice_tag	89
 choices	choice_test	93
 choices	choice_intrinsic	99
+views origin_leaves 1
+views origin_shorthand 1

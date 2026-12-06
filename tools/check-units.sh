@@ -7,3 +7,4 @@ mkdir -p target
 target/unit-check
 sh tools/sealed-unit-ir-test.sh
 bash tools/sealed-unit-source-test.sh "$compiler_unit_binary"
+bash tools/sealed-unit-exports-test.sh "$compiler_unit_binary"

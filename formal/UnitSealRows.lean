@@ -125,7 +125,7 @@ private def rowOp (ls : List Nat) (tokens : List String) : Option Op := do
       "cell_new","cell_into_inner","cell_get","cell_replace"].contains spelling then return .whole
     if ["vec_pop","refcell_try_borrow","refcell_try_borrow_mut"].contains spelling then return .outer .intrinsic dest
     return .inspect .intrinsic dest
-  | ["int",d,_] | ["float",d,_] | ["unit",d] | ["return",d] | ["if",d] => whole [d]
+  | ["int",d,_] | ["text",d,_] | ["float",d,_] | ["unit",d] | ["return",d] | ["if",d] => whole [d]
   | ["unary",d,_,a] => whole [d,a]
   | ["binary",d,_,a,b] => whole [d,a,b]
   | ["else"] | ["end"] | ["loop"] | ["break"] | ["continue"] => some .whole
@@ -136,15 +136,57 @@ private def rowOp (ls : List Nat) (tokens : List String) : Option Op := do
   | "array" :: d :: args | "invoke" :: d :: args => whole (d :: args)
   | _ => none
 
+/-- Enumerate stored reference leaves for the control fragment. Ordinary type
+checking excludes inline recursive layouts. Fuel exhaustion refuses decoding. -/
+private def viewPaths (ts : List Decl) : Nat → Nat → Option (List (List Segment))
+  | 0,_ => none
+  | fuel+1,ty => do
+    let shape := (← ts[ty]?).shape
+    if shape matches .ref _ then return [[]]
+    let children : List (Segment × Nat) := match shape with
+      | .record fields => fields.zipIdx.reverse.map (fun (t,i) => (.field i,t))
+      | .sum variants => variants.zipIdx.reverse.flatMap fun (fs,v) =>
+          fs.zipIdx.reverse.map (fun (t,i) => (.variantField v i,t))
+      | _ => []
+    let paths ← children.mapM fun (segment,t) => do
+      return (← viewPaths ts fuel t).map (segment :: ·)
+    return paths.flatten
+
+/-- Each explicit selector keeps the actual metadata spelling. Header
+shorthand expands to the same input and output structural paths. Production
+reports the function's default line (1) for both forms. -/
+private def contractPaths (ts : List Decl) (params : List Nat) (result : Nat)
+    (header : String) (origin : List String) (leaves : List String) :
+    Option (List (String × Place)) := do
+  if origin.isEmpty then
+    let groups ← leaves.mapM fun line => do
+      let ["return-leaf","0",mode,idx,"field",k] := words line | none
+      guard (mode == "exact" || mode == "bound")
+      let t ← params[← n idx]?
+      return [(line,(⟨result,[]⟩ : Place)),(line,⟨t,[.field (← n k)]⟩)]
+    return groups.flatten
+  guard leaves.isEmpty
+  let results ← viewPaths ts (ts.length+1) result
+  let inputs : List Place ← match origin with
+    | ["from","static"] => pure []
+    | ["from",slot] => do
+      let t ← params[← n slot]?
+      pure ((← viewPaths ts (ts.length+1) t).map (fun ps => ⟨t,ps⟩))
+    | _ => none
+  return results.flatMap fun resultPath =>
+    ((⟨result,resultPath⟩ : Place) :: inputs).map (fun p => (header,p))
+
 private structure Func where
-  signature : String × List Nat
+  signature : List String × List Nat
   body : CheckedBody
 
 private def function (types : List Decl) (id : Nat) (chunk : List String) : Option Func := do
   let header :: rest := chunk | none
-  let (_, [argc,result]) ← named "fn" header | none
+  let (_, argc :: ret :: origin) ← named "fn" header | none
+  let result ← n ret
   let params ← n argc
-  guard ((← n result) < types.length)
+  guard (result < types.length)
+  let (leaves,rest) := rest.span (fun s => kind s == some "return-leaf")
   let (locals,code) := rest.span (fun s => kind s == some "local")
   let ls ← locals.mapM fun r => do
     let (_, [t,m]) ← named "local" r | none
@@ -160,7 +202,12 @@ private def function (types : List Decl) (id : Nat) (chunk : List String) : Opti
       | _ => false)
     return (⟨⟨id,i,token⟩,← rowOp ls ws⟩ : Row)
   guard (!ops.isEmpty || ls.length == params)
-  return ⟨(header,ls.take params),⟨ops⟩⟩
+  let sig := (header :: leaves,ls.take params)
+  let paths ← contractPaths types sig.2 result header origin leaves
+  if ops.isEmpty then return ⟨sig,⟨[]⟩⟩
+  let selectors := paths.zipIdx.map fun ((text,p),i) =>
+    (⟨⟨id,i,text⟩,.place .contract p⟩ : Row)
+  return ⟨sig,⟨selectors ++ ops⟩⟩
 
 private structure RawFile where
   declarations : List (List String)

@@ -329,7 +329,7 @@ fn infer_resolved_report_with_library(
     capture_references: bool,
 ) -> std::result::Result<TypedDefinitions<'_>, Vec<a::Diagnostic>> {
     let paths: Vec<String> = source.files.iter().map(|file| file.path.clone()).collect();
-    infer_resolved_report_with_source_paths(source, all_library, capture_references, &paths)
+    infer_resolved_report_with_source_paths(source, all_library, capture_references, &paths, None)
 }
 
 /// Source-unit mounts keep virtual provenance identities while the authenticated
@@ -340,6 +340,7 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
     all_library: bool,
     capture_references: bool,
     paths: &[String],
+    unit_prefix: Option<&str>,
 ) -> std::result::Result<TypedDefinitions<'source>, Vec<a::Diagnostic>> {
     if paths.len() != source.files.len() {
         return std::result::Result::Err(vec![err(a::Span::default(), "E_SOURCE_PATH", "selected file paths must cover every source file")]);
@@ -378,7 +379,7 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
         capture_references,
     );
     let (verifier, evidence, reported) =
-        match generic_check::validate_report(source, inferred.definitions, capture_references, paths) {
+        match generic_check::validate_report(source, inferred.definitions, capture_references, paths, unit_prefix) {
             std::result::Result::Ok(report) => report,
             std::result::Result::Err(error) => {
                 let mut errors = inferred.problems;

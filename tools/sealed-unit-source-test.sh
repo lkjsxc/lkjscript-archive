@@ -11,6 +11,8 @@ mkdir "$work/src" "$work/store" "$work/fresh"
 head -c 32 /dev/urandom > "$work/key"
 cat > "$work/src/types.lkj" <<'LKJ'
 pub struct Private { value: i64 }
+#[derive(Clone)] pub struct Derived { value: Vec<i64> }
+#[derive(Clone)] #[sealed] pub struct SealedDerived { value: Vec<i64> }
 pub struct Mixed { pub value: i64, word: i64 }
 pub struct Empty;
 pub struct Wrap<T> { value: T }
@@ -23,7 +25,9 @@ pub fn probe() -> i64 {
 }
 LKJ
 "$compiler" ir types.lkj --source-dir "$work/src" --library-dir library -o "$work/types.lkjir"
-grep -Eq '^type "Private" struct sealed move' "$work/types.lkjir"
+grep -Eq '^type "Private" struct move' "$work/types.lkjir"
+grep -Eq '^type "Derived" struct move' "$work/types.lkjir"
+grep -Eq '^type "SealedDerived" struct sealed move' "$work/types.lkjir"
 grep -Eq '^type "Explicit" struct sealed move' "$work/types.lkjir"
 grep -Eq '^type "Hidden" enum sealed move' "$work/types.lkjir"
 grep -Eq '^type "Pending" struct consume' "$work/types.lkjir"
@@ -40,10 +44,10 @@ done
 cat > "$work/src/units.lkj" <<'LKJ'
 const UNITS: &[&str] = &["even=even.lkj", "app=app.lkj"];
 const DEPENDS: &[&str] = &["app=even"];
-const ENTRY: &str = "app::main";
+const ENTRY: &str = "app::emit";
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
-pub struct Even { value: i64 }
+#[sealed] pub struct Even { value: i64 }
 pub fn make(value: i64) -> Option<Even> {
     if value % 2 == 0 { Some(Even { value }) } else { None }
 }
@@ -59,11 +63,15 @@ pub fn main() -> i64 {
         None => 0,
     }
 }
+pub fn emit(mut out: Stdout) {
+    let value = main();
+    out.write(format!("{value}\n").as_bytes());
+}
 LKJ
 run() {
     local phase=$1 store=$2
     "$compiler" build-units units.lkj --source-dir "$work/src" --library-dir library \
-        --store "$store" --store-key "$work/key" -o "$work/image" --stats > "$work/$phase.log" 2>&1 || { cat "$work/$phase.log" >&2; return 1; }
+        --store "$store" --store-key "$work/key" --grant out -o "$work/image" --stats > "$work/$phase.log" 2>&1 || { cat "$work/$phase.log" >&2; return 1; }
     [[ $("$work/image") == 42 ]]
     printf '%s ' "$phase"
     grep '^LKJSCRIPT_UNITS ' "$work/$phase.log"
@@ -73,7 +81,7 @@ run unchanged "$work/store"
 grep -q '^LKJSCRIPT_UNITS checked=0 reused=2 emitted=0 total=2' "$work/unchanged.log"
 # P3: replace the stored even value with its half, keeping the ABI and client.
 cat > "$work/src/even.lkj" <<'LKJ'
-pub struct Even { half: i64 }
+#[sealed] pub struct Even { half: i64 }
 pub fn make(value: i64) -> Option<Even> {
     if value % 2 == 0 { Some(Even { half: value / 2 }) } else { None }
 }
@@ -81,9 +89,65 @@ pub fn half(e: &Even) -> i64 { e.half }
 pub fn value(e: &Even) -> i64 { e.half * 2 }
 LKJ
 run same-layout "$work/store"
-# R2-P13: the second word changes the client's by-value argument/result ABI.
-sed -i 's/struct Even { half: i64 }/struct Even { half: i64, spare: i64 }/;s/Even { half: value \/ 2 }/Even { half: value \/ 2, spare: 0i64 }/' "$work/src/even.lkj"
+# R2-P13's by-value client and both provider representations. The stdout adapter
+# makes the linked result observable in a standalone Linux image.
+cat > "$work/src/app.lkj" <<'LKJ'
+use crate::even::Even;
+fn pass(even: Even) -> Even { even }
+pub fn main() -> i64 {
+    let even = pass(crate::even::make(21i64));
+    crate::even::read(&even)
+}
+pub fn emit(mut out: Stdout) {
+    let value = main();
+    out.write(format!("{value}\n").as_bytes());
+}
+LKJ
+cat > "$work/src/even.lkj" <<'LKJ'
+#[sealed] pub struct Even { value: i64 }
+pub fn make(half: i64) -> Even { Even { value: half + half } }
+pub fn read(even: &Even) -> i64 { even.value }
+LKJ
+run by-value "$work/store"
+cat > "$work/src/even.lkj" <<'LKJ'
+#[sealed] pub struct Even { half: i64, spare: i64 }
+pub fn make(half: i64) -> Even { Even { half: half, spare: 0i64 } }
+pub fn read(even: &Even) -> i64 { even.half + even.half }
+LKJ
 run changed-layout "$work/store"
 run changed-layout-cold "$work/fresh"
 grep -q '^LKJSCRIPT_UNITS checked=2 reused=0 emitted=2 total=2' "$work/changed-layout-cold.log"
 echo 'ok sealed unit source and native layouts'
+
+
+# An owner's ordinary templates can still be instantiated in the dependent.
+# With an explicit seal, a client-emitted instance must use an owner operation.
+cat > "$work/src/even.lkj" <<'LKJ'
+pub struct Even { value: i64 }
+pub fn make(half: i64) -> Even { Even { value: half + half } }
+pub fn scaled<T>(even: &Even, _tag: T) -> i64 { even.value }
+impl Even {
+    pub fn map<F: Fn(i64) -> i64>(&self, f: F) -> i64 { f(self.value) }
+}
+LKJ
+for choice in scaled map; do
+    case "$choice" in
+        scaled) call='crate::even::scaled(&even, 7u8)' ;;
+        map) call='even.map(|word: i64| -> i64 { word })' ;;
+    esac
+    cat > "$work/src/app.lkj" <<LKJ
+pub fn emit(mut out: Stdout) {
+    let even = crate::even::make(21i64);
+    let value = $call;
+    out.write(format!("{value}\n").as_bytes());
+}
+LKJ
+    run "ordinary-$choice" "$work/store"
+    sed -i '1s/^/#[sealed] /' "$work/src/even.lkj"
+    if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
+        --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Eq 'even.lkj:[0-9]+:[0-9]+: E_SEAL .*emitted in unit app' "$work/refusal.log"
+    grep -Eq 'referenced by .*app.lkj:' "$work/refusal.log"
+    sed -i '1s/^#\[sealed\] //' "$work/src/even.lkj"
+done
+echo 'ok ordinary generic owners and explicit seal diagnostics'

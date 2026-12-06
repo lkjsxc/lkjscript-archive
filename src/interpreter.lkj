@@ -2932,6 +2932,14 @@ pub fn run_with_unit_origins<H: Host>(
     run_inner(program, entry, args, host, None, None, Some(origins))
 }
 
+pub fn run_with_origins_and_grants<H: Host>(
+    program: &Program, entry: usize, functions: &[usize], types: &[Option<usize>],
+    grants: &[ir::EntryGrant], host: &mut H,
+) -> Result<RunResult, RunError> {
+    let origins = UnitOrigins { functions: functions.to_vec(), types: types.to_vec() };
+    run_inner(program, entry, &[0u64; 0], host, None, Some(grants), Some(origins))
+}
+
 /// Run with explicit host-provisioned capabilities. The model validates the
 /// parameter types independently before asking its Host to acquire handles.
 pub fn run_granted<H: Host>(
