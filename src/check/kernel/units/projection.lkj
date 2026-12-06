@@ -173,6 +173,49 @@ pub(super) fn opaque_shape(ty: &mut ir::Type, views: &crate::facts::Facts) {
     }
 }
 
+// Compaction has no instruction-local type remapping. This exhaustive inventory
+// must be reviewed when an opcode or one of its operands is added. Every field
+// is named explicitly so an extension fails source checking until accounted for.
+fn check_instruction_type_indices(op: &ir::Op) {
+    match op {
+        ir::Op::Text { dst: _, bytes: _ } => {}
+        ir::Op::ImageRef { dst: _, name: _, bytes: _ } => {}
+        ir::Op::Int { dst: _, value: _ } => {}
+        ir::Op::Float { dst: _, bits: _ } => {}
+        ir::Op::Unit { dst: _ } => {}
+        ir::Op::Read { dst: _, place: _, moving: _ } => {}
+        ir::Op::Borrow { dst: _, place: _, mutable: _ } => {}
+        ir::Op::SliceBorrow { dst: _, place: _, mutable: _ } => {}
+        ir::Op::ViewRange { dst: _, place: _, start: _, end: _, inclusive: _, mutable: _ } => {}
+        ir::Op::Array { dst: _, elements: _ } => {}
+        ir::Op::Assign { place: _, src: _ } => {}
+        ir::Op::Drop { place: _ } => {}
+        ir::Op::DropIf { place: _ } => {}
+        ir::Op::Unary { dst: _, op: _, src: _ } => {}
+        ir::Op::Binary { dst: _, op: _, left: _, right: _ } => {}
+        ir::Op::Call { dst: _, function: _, args: _ } => {}
+        ir::Op::Bind { dst: _, function: _, environment: _ } => {}
+        ir::Op::Invoke { dst: _, callee: _, args: _ } => {}
+        ir::Op::DynBind { dst: _, witness: _, source: _ } => {}
+        ir::Op::DynCall { dst: _, callee: _, slot: _, args: _ } => {}
+        ir::Op::Struct { dst: _, fields: _ } => {}
+        ir::Op::Variant { dst: _, variant: _, fields: _ } => {}
+        ir::Op::Discriminant { dst: _, src: _ } => {}
+        ir::Op::TagTest { dst: _, place: _, variant: _ } => {}
+        ir::Op::Intrinsic { dst: _, name: _, args: _ } => {}
+        ir::Op::If { condition: _ } => {}
+        ir::Op::Else => {}
+        ir::Op::End => {}
+        ir::Op::Loop => {}
+        ir::Op::Break => {}
+        ir::Op::Continue => {}
+        ir::Op::BreakTo { depth: _ } => {}
+        ir::Op::ContinueTo { depth: _ } => {}
+        ir::Op::Return { src: _ } => {}
+        ir::Op::Trap { message: _ } => {}
+    }
+}
+
 // The proof checks this compacted Program. Every instruction uses local,
 // function or witness indices; none contains a standalone type index.
 // Keep the primitive prefix, every function's complete local/result row,
@@ -185,6 +228,7 @@ pub(super) fn compact_body(mut program: ir::Program, facts: &super::super::TypeF
     for f in &program.functions {
         pending.push(f.result);
         for local in &f.locals { pending.push(local.ty); }
+        for instruction in &f.body { check_instruction_type_indices(&instruction.op); }
     }
     for (ty, _) in &program.destructors { pending.push(*ty); }
     for witness in &program.dyn_witnesses {

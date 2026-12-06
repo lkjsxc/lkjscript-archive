@@ -224,6 +224,46 @@ check_private_edit nested
 sed -i -e 's/struct PrivateWord { x: i64 }/struct PrivateWord { spare: i64, x: i64 }/' \
        -e 's/PrivateWord { x: 42i64 }/PrivateWord { spare: 7i64, x: 42i64 }/' "$work/src/owner.lkj"
 check_private_edit widened
+# A sealed enum gains a wider payload variant. The client forwards the whole
+# value, while the new factory exercises the enlarged variant on both paths.
+mkdir "$work/enum-store" "$work/enum-cold"
+cat > "$work/src/app.lkj" <<'LKJ'
+fn pass(value: crate::owner::Value) -> crate::owner::Value { value }
+pub fn main(mut out: Stdout) {
+    let value = pass(crate::owner::make());
+    let answer = crate::owner::read(&value);
+    out.write(format!("{answer}\n").as_bytes());
+}
+LKJ
+cat > "$work/src/owner.lkj" <<'LKJ'
+#[sealed] pub enum Value { Empty, Word(i64) }
+pub fn make() -> Value { Value::Word(42i64) }
+pub fn read(value: &Value) -> i64 {
+    match value { Value::Empty => 0i64, Value::Word(word) => *word }
+}
+LKJ
+build "$work/enum-store" 42
+before_enum=$(app_object_key)
+before_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
+[[ -n $before_enum && -n $before_enum_bytes ]]
+cat > "$work/src/owner.lkj" <<'LKJ'
+#[sealed] pub enum Value { Empty, Word(i64), Wide(i64, i64, i64) }
+pub fn make() -> Value { Value::Wide(7i64, 42i64, 9i64) }
+pub fn read(value: &Value) -> i64 {
+    match value { Value::Empty => 0i64, Value::Word(word) => *word, Value::Wide(_, word, _) => *word }
+}
+LKJ
+build "$work/enum-store" 42
+grep -Fxq 'LKJSCRIPT_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"
+grep -Eq '^LKJSCRIPT_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
+after_enum=$(app_object_key)
+after_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
+[[ -n $after_enum && $before_enum != "$after_enum" ]]
+(( after_enum_bytes > before_enum_bytes ))
+cp "$work/image" "$work/enum-warm"
+build "$work/enum-cold" 42
+[[ $(app_object_key) == "$after_enum" ]]
+cmp "$work/image" "$work/enum-warm"
 # ENTRY permits a private function to be exported from its defining unit.
 # Switching it changes the selected contract with all source files untouched.
 mkdir "$work/entry-store" "$work/entry-cold"
