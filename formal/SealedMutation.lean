@@ -163,6 +163,41 @@ def run (body : Body S) (modify : S → Exit S) (ws : List Word) (hs : List S) :
     | some a, some b => if a = b then .more hs none (run body modify ws hs k) else .invalidLaw hs
     | _, _ => .invalidLaw hs
 
+/-- The embedding also preserves the complete audited public observation,
+    even on failures. Old programs cannot invoke the new method. -/
+theorem immutableRun (body : Body S) (modify : S → Exit S) (c : Code) (ws : List Word) (hs : List S) :
+    (run body modify ws hs (ofImmutable c)).publicResult = Sealed.run body true ws hs c := by
+  induction c generalizing ws hs with
+  | ret => rfl
+  | emit v k ih => simp [ofImmutable, run, Sealed.run, Trace.publicResult, ih]
+  | make v k ih =>
+    cases hm : body.make (v.value ws) <;>
+      simp [ofImmutable, run, Sealed.run, nextValue, hm, Trace.publicResult, ih]
+  | read side i k ih =>
+    cases hit : hs[i]? with
+    | none => simp [ofImmutable, run, Sealed.run, nextValue, hit, Trace.publicResult]
+    | some s =>
+      cases hr : body.read side s <;>
+        simp [ofImmutable, run, Sealed.run, nextValue, hit, hr, Trace.publicResult, ih]
+  | ifZero v y n iy ino =>
+    by_cases hv : v.value ws = 0
+    · simpa only [ofImmutable, run, Sealed.run, if_pos hv] using iy ws hs
+    · simpa only [ofImmutable, run, Sealed.run, if_neg hv] using ino ws hs
+  | useLaw i j k ih =>
+    cases hi : hs[i]? with
+    | none => simp [ofImmutable, run, Sealed.run, nextValue, hi, Trace.publicResult]
+    | some a =>
+      cases hj : hs[j]? with
+      | none =>
+        cases hr : body.read .left a <;>
+          simp [ofImmutable, run, Sealed.run, nextValue, hi, hj, hr, Trace.publicResult]
+      | some b =>
+        cases hl : body.read .left a <;> cases hr : body.read .right b <;>
+          simp [ofImmutable, run, Sealed.run, nextValue, hi, hj, hl, hr, Trace.publicResult]
+        split <;> simp_all [Trace.publicResult]
+  | privateOp => rfl
+
+
 def abstractUpdate (m : Contract) (w : Word) : Exit Word :=
   match m.update w with
   | none => .trap w
@@ -336,6 +371,7 @@ theorem opacity {p : Provider P} {q : Provider Q} (hp : Linked req edge p laws c
 
 #print axioms atomicFailure
 #print axioms immutableCheck
+#print axioms immutableRun
 #print axioms killsEveryObservation
 #print axioms staleUseRefused
 #print axioms simulation
