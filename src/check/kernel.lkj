@@ -2110,6 +2110,16 @@ fn check_shape(
         place_type(types, function, place)
             .ok_or_else(|| error(line, "E_TYPE", "invalid place projection"))
     };
+    // Through a mutable loan the callee sees only the payload type, so it
+    // could replace a field that Assign forbids replacing through the token.
+    if let Op::Borrow { place, mutable: true, .. }
+        | Op::SliceBorrow { place, mutable: true, .. }
+        | Op::ViewRange { place, mutable: true, .. } = &instruction.op
+    {
+        if !place.projections.is_empty() && must_consume(types, ty(place.local)?) {
+            return Err(error(line, "E_OBLIGATION", "cannot mutably borrow an obligation payload; move it out first"));
+        }
+    }
     match &instruction.op {
         Op::Text { dst, bytes } => {
             let TypeKind::Ref {
@@ -3194,9 +3204,15 @@ fn check_function_body(
                     if !place.projections.is_empty()
                         || !state.definitely_moved.iter().any(|moved| moved == &payload)
                     {
+                        let local = &function.locals[place.local];
+                        let owner = if local.name.is_empty() || local.name.starts_with("$") {
+                            if types[local.ty].name.is_empty() { format!("type {}", local.ty) }
+                            else { types[local.ty].name.clone() }
+                        } else {
+                            place_name(types, function, place)
+                        };
                         return Err(error(line, "E_OBLIGATION", &format!(
-                            "cannot drop {}: live must-consume obligation; move its payload in a discharging operation",
-                            place_name(types, function, place))));
+                            "cannot drop {owner}: live must-consume obligation; move its payload in a discharging operation")));
                     }
                 }
                 let pt = place_type(types, function, place).unwrap();

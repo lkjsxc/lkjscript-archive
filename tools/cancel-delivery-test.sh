@@ -55,8 +55,72 @@ accept raw-check "$compiler" check "$work/good.lkjir" --no-store
 both raw "$work/good.lkjir"
 [[ $(cat "$work/raw-native.exit") == 0 && ! -s "$work/raw-native.err" ]]
 cmp "$work/raw-native.out" "$work/good.expected"
-for p in missing_rollback early_return; do
-    refuse "$p" 'live must-consume obligation' "$compiler" check "$fixtures/$p.lkj" --no-store
+refuse missing_rollback 'cannot drop Pending: live must-consume obligation' "$compiler" check "$fixtures/missing_rollback.lkj" --no-store
+refuse early_return 'cannot drop pending: live must-consume obligation' "$compiler" check "$fixtures/early_return.lkj" --no-store
+# Declaration checks apply to unused generics and tuple fields as well. The
+# provider and its descendant can still transfer the intact public token.
+passes_scalar() {
+    local label=$1 file=$2 expected=$3
+    both "$label" "$file"
+    [[ $(cat "$work/$label-native.exit") == 0 && ! -s "$work/$label-native.err" ]]
+    printf '%s\n' "$expected" > "$work/$label.expected"
+    cmp "$work/$label.expected" "$work/$label-native.out"
+}
+fails_at() {
+    local label=$1 file=$2 expected=$3
+    both "$label" "$file"
+    [[ $(cat "$work/$label-native.exit") != 0 && ! -s "$work/$label-native.out" ]]
+    grep -Fq -- "$expected" "$work/$label-native.err"
+}
+passes_scalar private "$fixtures/module_payload.lkj" 41
+passes_scalar block "$fixtures/block_payload.lkj" 41
+for vis in pub 'pub(crate)' 'pub(super)' 'pub(in crate)'; do
+    sed "s/pub(self) request/$vis request/" "$fixtures/module_payload.lkj" > "$work/public.lkj"
+    fails_at public "$work/public.lkj" '3:26: E_OBLIGATION must-consume payload Pending.request must be private'
+done
+sed 's/pub(self)/pub(in self)/' "$fixtures/module_payload.lkj" > "$work/private-region.lkj"
+passes_scalar private-region "$work/private-region.lkj" 41
+# Use an otherwise unused generic declaration: validation must precede instantiation.
+cat > "$work/unused.lkj" <<'SOURCE'
+#[must_consume]
+struct Pending<T>(pub T);
+fn main() {}
+SOURCE
+fails_at unused "$work/unused.lkj" '2:19: E_OBLIGATION must-consume payload Pending.0 must be private'
+sed 's/super::settle(pending)/{ let request = pending.request; *request }/' "$fixtures/module_payload.lkj" > "$work/child.lkj"
+fails_at child "$work/child.lkj" 'E_OBLIGATION only the defining module may access must-consume payload Pending.request'
+# A named tuple pattern reaches field access; a plain tuple pattern is
+# already refused by nominal type inference. Neither exposes field zero.
+cat > "$work/tuple.lkj" <<'SOURCE'
+mod provider {
+    #[must_consume]
+    pub struct Pending(Box<i64>);
+    pub fn issue() -> Pending { Pending(Box::new(41i64)) }
+}
+fn main() -> i64 { let provider::Pending(request) = provider::issue(); *request }
+SOURCE
+fails_at tuple "$work/tuple.lkj" 'E_OBLIGATION only the defining module may access must-consume payload Pending.0'
+sed 's/let provider::Pending(request)/let (request,)/' "$work/tuple.lkj" > "$work/positional.lkj"
+fails_at positional "$work/positional.lkj" 'E_TYPE type mismatch: expected (_), found provider::Pending'
+# On the inline arm the root is an extracted shell. On the other arm the
+# root is absent. Each arm transferring the token gives the join one state.
+passes_scalar branches "$fixtures/branch_settlement.lkj" 31
+sed 's/^        compensate(pending)$/        let request = pending.request; -*request/' "$fixtures/branch_settlement.lkj" > "$work/join.lkj"
+fails_at join "$work/join.lkj" 'cannot drop pending: live must-consume obligation'
+fails_at borrow "$fixtures/borrow_payload.lkj" '7:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+# Raw producers must obey the same rule at the granting borrow.
+sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/borrow_payload.lkj" > "$work/borrow-unmarked.lkj"
+accept borrow-ir "$compiler" ir "$work/borrow-unmarked.lkj" --no-store -o "$work/borrow-unmarked.lkjir"
+sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/borrow-unmarked.lkjir" > "$work/borrow-raw.lkjir"
+fails_at borrow-raw "$work/borrow-raw.lkjir" '7:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+passes_scalar shared-views "$fixtures/payload_views.lkjir" 41
+for projection in slice range; do
+    if [[ $projection == slice ]]; then row='@3 slice-borrow 4'; else row='@7 view-range 5'; fi
+    sed -e "s/local \"$projection\" 10 let/local \"$projection\" 11 let/" \
+        -e "s/$row shared/$row mut/" "$fixtures/payload_views.lkjir" > "$work/mut-$projection.lkjir"
+    fails_at "mut-$projection" "$work/mut-$projection.lkjir" 'E_OBLIGATION cannot mutably borrow an obligation payload'
+    sed 's/struct consume/struct move/' "$work/mut-$projection.lkjir" > "$work/plain-$projection.lkjir"
+    passes_scalar "plain-$projection" "$work/plain-$projection.lkjir" 41
 done
 # An untrusted text producer must not bypass the flag by using ordinary drop.
 sed '/^#\[must_consume\]$/d' "$fixtures/missing_rollback.lkj" > "$work/unmarked.lkj"

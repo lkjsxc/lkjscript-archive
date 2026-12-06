@@ -552,6 +552,20 @@ calculus excludes nesting (including containers), references to the token,
 dynamic erasure and custom Drop; it rejects replacing the payload through the
 token's place. It is not a general linear container or continuation type.
 
+The payload must be private to the defining module. `pub(self)` and a
+visibility path resolving to that module are allowed. Sibling and descendant
+modules may pass the whole token to a provider function, but only the defining
+module may access its field. This also applies to tuple patterns. Move the
+payload out before taking a mutable loan into it.
+
+At a branch join, extracting the payload on one arm leaves an empty shell,
+while passing the token to another function on the other arm leaves no local.
+The current ownership facts can lose that distinction and refuse the final
+cleanup. Transfer the whole token to a settlement function in **each** arm,
+for example `if cancel { compensate(pending) } else { complete(pending) }`.
+Both arms now reach the join with the local moved. See the
+[branch settlement fixture](../tests/fixtures/cancel-delivery/branch_settlement.lkj).
+
 Cancellation is still ordinary authored control flow. The type prevents silently
 discarding the token, not a dishonest settlement that extracts it without
 compensating the recipient. Pin such a law to the exact provider separately.
