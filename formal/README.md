@@ -105,3 +105,9 @@ generation and reference path. The executable
 compiler, ordinary guard enforcement, source lowering, general runtime loan
 semantics and native code generation have no new refinement proof. Nothing in
 the producer or either execution engine consumes these certificates.
+
+The separate [point-binding experiment](point-binding/README.md) checks
+decoder touches against the pinned D3 checker, binds a bounded-sum proof to
+the exact selected IR and live read site, and inspects one opt-in native
+omission. It is not part of the production gate or a general certificate
+format.
