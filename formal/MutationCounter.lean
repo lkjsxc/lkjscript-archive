@@ -130,6 +130,41 @@ theorem partialRefused : ¬ Evidence partialWrite m := by
   rw [partialWitness.1] at h
   exact partialWitness.2.2.2 h.1
 
+/-- Weakening the private predicate or changing the model cannot rescue
+    these exact methods. Both witnesses start at actual constructor results. -/
+private theorem fromMake {p : Provider S} (ev : Evidence p m) (hx : p.body.make x = some s) :
+    p.valid s ∧ ∃ w, p.model s = some w := by
+  have h := ev.make x
+  rw [hx] at h
+  obtain ⟨inv,w,_,hm⟩ := h
+  exact ⟨inv,w,hm⟩
+
+theorem lostCarryAnyDeclaration (valid : Cached → Prop) (model : Cached → Option Word) :
+    ¬ Evidence {lostCarry with valid := valid, model := model} m := by
+  intro ev
+  obtain ⟨inv,w,hm⟩ := fromMake ev (x := 255) (s := pack 255) rfl
+  have post := ev.change _ w inv hm
+  change (match lostCarry.update (pack 255) with
+    | .ok t => valid t ∧ ∃ v, m.update w = some v ∧ model t = some v
+    | .trap t => t = pack 255 ∧ m.update w = none) at post
+  rw [plausibleCache.1] at post
+  obtain ⟨v,_,hr⟩ := ev.observe overflowPost post.1
+  have l : (some (256 : Word)) = some v := hr .left
+  have r : (some (0 : Word)) = some v := hr .right
+  exact (by decide : (256 : Word) ≠ 0) (Option.some.inj (l.trans r.symm))
+
+theorem partialAnyDeclaration (valid : Cached → Prop) (model : Cached → Option Word) :
+    ¬ Evidence {partialWrite with valid := valid, model := model} m := by
+  intro ev
+  obtain ⟨inv,w,hm⟩ := fromMake ev (x := 256) (s := pack 256) rfl
+  have post := ev.change _ w inv hm
+  change (match partialWrite.update (pack 256) with
+    | .ok t => valid t ∧ ∃ v, m.update w = some v ∧ model t = some v
+    | .trap t => t = pack 256 ∧ m.update w = none) at post
+  rw [partialWitness.1] at post
+  exact partialWitness.2.2.2 post.1
+
+
 /-- Always returning unchanged is valid but violates the public increment. -/
 theorem wrongDeltaRefused : ¬ Evidence {cached with update := Exit.ok} (contract api) := by
   intro ev
@@ -179,6 +214,8 @@ theorem failedPrefix :
 #print axioms overflowRefused
 #print axioms partialWitness
 #print axioms partialRefused
+#print axioms lostCarryAnyDeclaration
+#print axioms partialAnyDeclaration
 #print axioms wrongDeltaRefused
 #print axioms allClients
 #print axioms freshObservation

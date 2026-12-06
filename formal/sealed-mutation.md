@@ -39,6 +39,8 @@ Use physical equality at failure because a private write may be invisible to the
 | Return the unchanged receiver on every success | At 3 the invariant holds, but the public transition requires 4. Provider admission fails. |
 | Read, update, claim the old word describes the receiver | Client checking refuses. The fresh-read twin emits 255 and returns 256. Updating a different owned slot keeps the original observation available. A certified trap retains the previously emitted 7. |
 
+The stronger refusals `lostCarryAnyDeclaration` and `partialAnyDeclaration` allow any replacement predicate and any partial model. Construction reaches the witness in each case. At the missed carry the two readers disagree, and at the trap the physical bytes differ, independently of those declarations.
+
 ## Integration at checked IR
 
 | Rows and program point | Evidence the integrator must establish |
