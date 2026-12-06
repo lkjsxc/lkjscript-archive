@@ -62,13 +62,14 @@ theorem selectedAccess : (parseLoop rows 0).map Loop.access = some $pc := by dec
 EOF
         if [[ $fixture == range-base ]]; then
             cat >> "$proof" <<EOF
+theorem certifiedAt : checkAt rows 0 $pc = true := by decide
 theorem accessSafe : ∃ p, parseLoop rows 0 = some p ∧ p.access = $pc ∧
     PointFacts.Holds (Start p) (Edge p) $pc (InBounds p) :=
-  file_bounds rows 0 $pc (by decide)
+  file_bounds rows 0 $pc certifiedAt
 #print axioms accessSafe
-def everySlotVisit := file_slot_bounds rows 0 $pc (by decide)
+def everySlotVisit := file_slot_bounds rows 0 $pc certifiedAt
 #print axioms everySlotVisit
-def readAgreement := PointRead.file_read_agreement rows 0 $pc (by decide)
+def readAgreement := PointRead.file_read_agreement rows 0 $pc certifiedAt
 #print axioms readAgreement
 def twoRealVisits := file_two_visits rows 0 $pc (by decide)
 #print axioms twoRealVisits
