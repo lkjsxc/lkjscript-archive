@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 
 mod inputs;
+mod law;
 mod review;
 pub(super) mod certificate;
 const RECORDS: &str = "unit-inputs";
@@ -667,6 +668,10 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     let mut plan = crate::units::plan_disk::Plan::open(manifest, plan_file, &manifest_path, &private_source_digest)?;
     let manifest_fingerprint = plan.fingerprint();
     let build = options.command == "build-units";
+    let requirement = match &options.unit_law {
+        Some(path) => Some(law::Requirement::read(world, path, plan.entry())?),
+        None => None,
+    };
     let runtime: Option<runtime::Runtime> = if build { Some(load_runtime_configured(world, &options.runtime_source, options.configuration)?) } else { None };
     let context: Option<crate::native::units::Context<'_>> = match runtime.as_ref() {
         Some(runtime) => Some(crate::native::units::Context::new(runtime)), None => None,
@@ -734,13 +739,15 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         let source_base = match tables.as_ref() { Some(value) => value.source_count(), None => 0usize };
         let mut object: Option<crate::native::units::Object> = None;
+        let mut missing_law_body = false;
         if let Some((interface, record, _, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
                 object = stored_object(memo.store.as_mut().unwrap(), interface, context, source_base, &record.sources);
             }
+            missing_law_body = requirement.is_some() && !law::reusable(memo.store.as_mut().unwrap(), record, interface);
         }
-        if build && object.is_none() { ready = None; }
+        if missing_law_body || (build && object.is_none()) { ready = None; }
         let record = match ready {
             Some((interface, record, evidence, body)) => {
                 record_review(review, &interface, evidence)?;
@@ -777,6 +784,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                         emitted += 1usize;
                     }
                 }
+                if requirement.is_some() { law::remember(memo.store.as_mut().unwrap(), &record, &unit); }
                 if options.stats {
                     let mut checked_bodies = 0usize;
                     for index in 0usize..unit.program().functions.len() {
@@ -826,6 +834,9 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         linked_image = Some(output);
         stats.count("emitted_bytes", bytes);
     }
+    if let Some(requirement) = &requirement {
+        law::replay(world, options, requirement, memo.store.as_mut().unwrap(), &mut records)?;
+    }
     // Publication is bound to one coherent source snapshot. No stored interface
     // can silently stand for a source file changed since its unit was visited.
     if !final_inputs_match(world, &mut snapshot, &private_source_digest)? { return Err(problem("source changed after unit checking; linked output was not published")); }
@@ -841,6 +852,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     if crate::units::plan_disk::fingerprint(manifest, &manifest_path, &private_source_digest)? != manifest_fingerprint {
         return Err(problem("unit manifest changed during checking"));
     }
+    if let Some(requirement) = &requirement { requirement.validate_input(world)?; }
     if let Some(output) = linked_image {
         publication.as_mut().unwrap().finish(output)?;
         stats.mark("unit_publish")?;
