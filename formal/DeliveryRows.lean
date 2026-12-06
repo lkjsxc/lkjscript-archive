@@ -68,6 +68,7 @@ private def typeRow : Tokens → Result TypeRow
   | ["ref", _, n] | ["slice", _, n] | ["vec", n] | ["box", n]
   | ["array", n, _] => return .one (← nat n)
   | ["enum", _] => pure (.sum [])
+  | ["dyn"] => pure (.dynSlots [])
   | ["int", _, _] => pure .leaf
   | [tag] => if ["unit","bool","char","f32","f64","file","world","str","stdout"].contains tag
       then pure .leaf else throw .format
@@ -97,12 +98,27 @@ private def typeTable (rows : List String) : Result Unit := do
       children ← fieldTypes fields
       let .sum variants :: rest := rev | throw .format
       rev := .sum (children :: variants) :: rest
+    else if begins line "slot " then
+      let (_,mode :: result :: params) ← named "slot" line | throw .format
+      require (mode == "shared" || mode == "mut")
+      let sig : Signature := ⟨← params.mapM nat, ← nat result⟩
+      let .dynSlots slots :: rest := rev | throw .format
+      rev := .dynSlots (sig :: slots) :: rest
+      children := sig.result :: sig.params
+    else if begins line "witness " then
+      -- The boxed Store fixture has one owned witness with one method.
+      let ["witness","owned",iface,payload,"none",method] := words line | throw .format
+      let _ ← nat method
+      let .dynSlots [_] := (← lift? (rev.reverse[← nat iface]?)) | throw .format
+      let concrete ← nat payload
+      if concrete == 24 then throw (.atType 24 line)
+      require (concrete < n)
     else require (line == "endtype")
     if children.contains 24 then
       if (step {} .nestedToken).isNone then throw (.atType (n-1) line)
       else throw .format
   let some (decl,payload) := owner | throw .format
-  unless payloadCellFree rev.reverse payload do throw (.atType 24 decl)
+  unless payloadTypesOK rev.reverse payload do throw (.atType 24 decl)
   require (payload == 25 && boxI64)
 
 inductive RowOp where

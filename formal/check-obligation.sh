@@ -80,12 +80,37 @@ sed -e 's/^#\[must_consume\]$/use std::cell::Cell;/' \
 "$compiler" ir "$tmp/cell-unmarked.lkj" --no-store -o "$tmp/cell-unmarked.lkjir"
 sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/cell-unmarked.lkjir" > "$tmp/Cell.lkjir"
 
+# The public slot of Store returns an i64; only its erased implementation
+# reveals the Cell that can be mutated through a shared receiver.
+sed -e 's/^#\[must_consume\]$/use std::cell::Cell;/' \
+    -e 's/struct Pending { request: Box<i64> }/struct Pending { request: Box<dyn Store> }/' \
+    -e 's/Box::new(request)/erase(request)/' \
+    -e 's/let request = pending.request;/let saved = pending.request.read(); let request = pending.request; assert_eq!(request.read(), 0i64);/' \
+    -e 's/\*request/saved/g' "$fixtures/delivery.lkj" > "$tmp/dyn-unmarked.lkj"
+cat >> "$tmp/dyn-unmarked.lkj" <<'SOURCE'
+trait Store { fn read(&self) -> i64; }
+struct Hidden { cell: Cell<i64> }
+impl Store for Hidden {
+    fn read(&self) -> i64 { self.cell.replace(0i64) }
+}
+fn erase(request: i64) -> Box<dyn Store> {
+    let erased: Box<dyn Store> = Box::new(Hidden { cell: Cell::new(request) });
+    erased
+}
+SOURCE
+"$compiler" ir "$tmp/dyn-unmarked.lkj" --no-store -o "$tmp/dyn-unmarked.lkjir"
+grep -Fqx 'type "dyn Store" dyn' "$tmp/dyn-unmarked.lkjir"
+grep -Fqx 'slot "read" shared 3' "$tmp/dyn-unmarked.lkjir"
+grep -Fqx 'type "Hidden" struct move "cell" 29' "$tmp/dyn-unmarked.lkjir"
+grep -Fq 'witness owned 25 28 none ' "$tmp/dyn-unmarked.lkjir"
+sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/dyn-unmarked.lkjir" > "$tmp/Dyn.lkjir"
+
 cat > "$tmp/expected" <<'OUT'
 request=41 done=true r1=true r2=true trace=AB eof=true
 request=41 done=false r1=false r2=false trace=AR eof=true
 OUT
 
-for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Option Cell; do
+for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Option Cell Dyn; do
     ir="$tmp/$caseName.lkjir"
     proof="$tmp/Bound$caseName.lean"
     "$lean" --run formal/DeliveryRows.lean "$ir" "$proof"
@@ -105,12 +130,16 @@ for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Option Ce
             expected='.error (.atType 24 "type \"Pending\" struct consume \"request\" 26")'
             pos=1:1; diag=E_OBLIGATION; reason='must-consume payload cannot contain Cell or RefCell'
             ;;
+        Dyn)
+            expected='.error (.atType 24 "type \"Pending\" struct consume \"request\" 27")'
+            pos=1:1; diag=E_OBLIGATION; reason='must-consume payload cannot contain dyn because its concrete storage is erased'
+            ;;
         Option)
             expected='.error (.atType 29 "variant \"Some\" \"0\" 24")'
             pos=1:1; diag=E_OBLIGATION; reason='must-consume type cannot be nested or borrowed'
             ;;
     esac
-    if [[ $caseName != Good && $caseName != Option && $caseName != Cell ]]; then
+    if [[ $caseName != Good && $caseName != Option && $caseName != Cell && $caseName != Dyn ]]; then
         expected=".error (.atRow ⟨$fid,$ord,\"@$pos\"⟩)"
     fi
     printf 'theorem observed : verdict rows = %s := by rfl\n#print axioms observed\n' "$expected" >> "$proof"

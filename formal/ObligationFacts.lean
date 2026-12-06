@@ -157,8 +157,11 @@ def TypeRow.marked : TypeRow → Bool
   | .record m _ _ => m
   | _ => false
 
-def TypeRow.isCell : TypeRow → Bool
-  | .cell _ => true
+/-- Cell and RefCell allow writes through shared access. A dyn interface
+can hide that storage in the concrete implementation, even when its slot
+signature contains only scalars. -/
+def TypeRow.excludedInPayload : TypeRow → Bool
+  | .cell _ | .dynSlots _ => true
   | _ => false
 
 /-- Depth-first worklist. Each expanded row is marked before its children
@@ -173,15 +176,15 @@ private def visit (rows : List TypeRow) : Nat → List Nat → List Nat → Opti
     else match rows[i]? with
     | none => none
     | some row =>
-      if row.isCell then none else visit rows n (row.children ++ todo) (i :: seen)
+      if row.excludedInPayload then none else visit rows n (row.children ++ todo) (i :: seen)
 
-def payloadCellFree (rows : List TypeRow) (start : Nat) : Bool :=
+def payloadTypesOK (rows : List TypeRow) (start : Nat) : Bool :=
   (visit rows (1 + (rows.map (·.children.length)).sum) [start] []).isSome
 
-/-- Every checked node is an existing non-cell whose every declared child is
+/-- Every checked node has an allowed layout, and every declared child is
 checked. Budget exhaustion cannot justify admission. -/
 private def checkedAt (rows : List TypeRow) (out : List Nat) (i : Nat) : Prop :=
-  ∃ row, rows[i]? = some row ∧ row.isCell = false ∧ ∀ c ∈ row.children, c ∈ out
+  ∃ row, rows[i]? = some row ∧ row.excludedInPayload = false ∧ ∀ c ∈ row.children, c ∈ out
 
 private theorem visit_spec {rows : List TypeRow} {fuel : Nat} {todo seen out : List Nat}
     (ok : visit rows fuel todo seen = some out) :
@@ -206,7 +209,7 @@ private theorem visit_spec {rows : List TypeRow} {fuel : Nat} {todo seen out : L
       · cases found : rows[i]? with
         | none => simp [visit, old, found] at ok
         | some row =>
-          by_cases bad : row.isCell = true
+          by_cases bad : row.excludedInPayload = true
           · simp [visit, old, found, bad] at ok
           · have sub := ih (by simpa [visit, old, found, bad] using ok :
                 visit rows n (row.children ++ todo) (i :: seen) = some out)
@@ -233,10 +236,10 @@ inductive TypeReach (rows : List TypeRow) (start : Nat) : Nat → Prop where
   | edge (path : TypeReach rows start i) (found : rows[i]? = some row)
       (child : c ∈ row.children) : TypeReach rows start c
 
-theorem payloadCellFree_sound {rows : List TypeRow} {start i : Nat} {row : TypeRow}
-    (admit : payloadCellFree rows start = true) (path : TypeReach rows start i)
-    (found : rows[i]? = some row) : row.isCell = false := by
-  unfold payloadCellFree at admit
+theorem payloadTypesOK_sound {rows : List TypeRow} {start i : Nat} {row : TypeRow}
+    (admit : payloadTypesOK rows start = true) (path : TypeReach rows start i)
+    (found : rows[i]? = some row) : row.excludedInPayload = false := by
+  unfold payloadTypesOK at admit
   cases done : visit rows (1 + (rows.map (·.children.length)).sum) [start] [] with
   | none => simp [done] at admit
   | some out =>
@@ -262,7 +265,7 @@ obligation delta only queries it on the exact sole payload. -/
 def rowOK (rows : List TypeRow) (isCopy : Nat → Bool) (row : TypeRow) : Bool :=
   row.children.all (plain rows) &&
     match row with
-    | .record true false [inner] => !isCopy inner && payloadCellFree rows inner
+    | .record true false [inner] => !isCopy inner && payloadTypesOK rows inner
     | .record true _ _ => false
     | _ => true
 
@@ -293,17 +296,26 @@ theorem checked_marked_shape {rows : List TypeRow} {isCopy : Nat → Bool}
   | cons i tail =>
     cases tail <;> simp_all [rowOK]
 
-theorem checked_payload_cell_free {rows : List TypeRow} {isCopy : Nat → Bool}
+theorem checked_payload_types {rows : List TypeRow} {isCopy : Nat → Bool}
     {w : List Nat} {payload i : Nat} {row : TypeRow} (ok : schemaOK rows isCopy w = true)
     (owner : TypeRow.record true false [payload] ∈ rows)
-    (path : TypeReach rows payload i) (found : rows[i]? = some row) : row.isCell = false := by
+    (path : TypeReach rows payload i) (found : rows[i]? = some row) : row.excludedInPayload = false := by
   have checked := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1 _ owner
-  exact payloadCellFree_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).2).2 path found
+  exact payloadTypesOK_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).2).2 path found
+
+theorem checked_payload_no_dyn {rows : List TypeRow} {isCopy : Nat → Bool}
+    {w : List Nat} {payload i : Nat} {sigs : List Signature} (ok : schemaOK rows isCopy w = true)
+    (owner : TypeRow.record true false [payload] ∈ rows)
+    (path : TypeReach rows payload i) (found : rows[i]? = some (.dynSlots sigs)) : False := by
+  have impossible := checked_payload_types ok owner path found
+  cases impossible
 
 -- A self-cycle terminates. A later outgoing edge from a cycle must still be checked.
-example : payloadCellFree [.one 0] 0 = true := rfl
-example : payloadCellFree [.record false false [1,2], .one 0, .cell 0] 0 = false := rfl
-example : payloadCellFree [.one 1, .cell 2, .leaf] 0 = false := rfl
+example : payloadTypesOK [.one 0] 0 = true := rfl
+example : payloadTypesOK [.record false false [1,2], .one 0, .cell 0] 0 = false := rfl
+example : payloadTypesOK [.one 1, .cell 2, .leaf] 0 = false := rfl
+example : payloadTypesOK [.one 1, .dynSlots [⟨[], 2⟩], .leaf] 0 = false := rfl
+example : payloadTypesOK [.record false false [1,2], .one 0, .dynSlots []] 0 = false := rfl
 
 /-- The intrinsic's argument and result types are mandatory, including on
 unreachable rows which the kernel still type-checks. -/
@@ -315,8 +327,9 @@ theorem checked_intrinsic_unmarked {rows : List TypeRow} {dst i : Nat}
     (used : i ∈ dst :: args) (found : rows[i]? = some row) : row.marked = false :=
   plain_unmarked found (List.all_eq_true.mp ok i used)
 
-#print axioms payloadCellFree_sound
-#print axioms checked_payload_cell_free
+#print axioms payloadTypesOK_sound
+#print axioms checked_payload_types
+#print axioms checked_payload_no_dyn
 #print axioms marked_projection_readonly
 #print axioms checked_edge_unmarked
 #print axioms checked_witness_unmarked

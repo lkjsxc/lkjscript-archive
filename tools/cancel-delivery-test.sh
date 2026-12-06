@@ -119,6 +119,48 @@ for case in shared_cell shared_refcell; do
     sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/$case.lkj" > "$work/$case-plain.lkj"
     passes_scalar "$case-plain" "$work/$case-plain.lkj" 42
 done
+# The owner sees Box<dyn Store>, while dispatch reads and updates a hidden
+# concrete Slot. Replacing Slot's cell with a scalar leaves the same erased
+# declaration. Both marked sources and their independently reflagged IR refuse.
+dyn_reason='E_OBLIGATION must-consume payload cannot contain dyn because its concrete storage is erased'
+sed -e 's/value: Cell<i64>/value: i64/' -e 's/self.value.set(v);/let _ = v;/' \
+    -e 's/self.value.get()/self.value/' -e 's/Cell::new(11i64)/11i64/' \
+    "$fixtures/dyn_payload.lkj" > "$work/dyn-scalar.lkj"
+for storage in cell scalar; do
+    if [[ $storage == cell ]]; then src="$fixtures/dyn_payload.lkj"; value=42
+    else src="$work/dyn-scalar.lkj"; value=11; fi
+    label="dyn-$storage"
+    refuse "$label-check" "9:18: $dyn_reason" "$compiler" check "$src" --no-store
+    fails_at "$label" "$src" "9:18: $dyn_reason"
+    sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$src" > "$work/$label-plain.lkj"
+    accept "$label-plain-check" "$compiler" check "$work/$label-plain.lkj" --no-store
+    passes_scalar "$label-plain" "$work/$label-plain.lkj" "$value"
+    accept "$label-ir" "$compiler" ir "$work/$label-plain.lkj" --no-store -o "$work/$label-plain.lkjir"
+    grep -q '^witness owned ' "$work/$label-plain.lkjir"
+    accept "$label-plain-ir-check" "$compiler" check "$work/$label-plain.lkjir" --no-store
+    passes_scalar "$label-plain-ir" "$work/$label-plain.lkjir" "$value"
+    sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/$label-plain.lkjir" > "$work/$label-raw.lkjir"
+    refuse "$label-raw-check" "1:1: $dyn_reason" "$compiler" check "$work/$label-raw.lkjir" --no-store
+    fails_at "$label-raw" "$work/$label-raw.lkjir" "1:1: $dyn_reason"
+done
+# Dynamic dispatch and its cell-bearing witness may coexist elsewhere in an
+# image that traffics in a concrete, marked Box<i64> obligation.
+sed -e '/^fn main()/,$d' -e 's/struct Pending { request: Box<dyn Store> }/struct Pending { request: Box<i64> }/' \
+    "$fixtures/dyn_payload.lkj" > "$work/dyn-unrelated.lkj"
+cat >> "$work/dyn-unrelated.lkj" <<'SOURCE'
+fn main() -> i64 {
+    let pending = Pending { request: Box::new(1i64) };
+    let slot: Box<dyn Store> = Box::new(Slot { value: Cell::new(11i64) });
+    swap_request(&slot);
+    let request = pending.request;
+    *request + slot.get()
+}
+SOURCE
+accept dyn-unrelated-check "$compiler" check "$work/dyn-unrelated.lkj" --no-store
+passes_scalar dyn-unrelated "$work/dyn-unrelated.lkj" 43
+accept dyn-unrelated-ir "$compiler" ir "$work/dyn-unrelated.lkj" --no-store -o "$work/dyn-unrelated.lkjir"
+accept dyn-unrelated-raw-check "$compiler" check "$work/dyn-unrelated.lkjir" --no-store
+passes_scalar dyn-unrelated-raw "$work/dyn-unrelated.lkjir" 43
 # A cell elsewhere in the program is harmless, including in a program whose
 # marked payload type has a Box/Option cycle. A cell in that cycle is refused.
 passes_scalar recursive "$fixtures/recursive_payload.lkj" 41

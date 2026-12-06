@@ -3922,11 +3922,11 @@ fn declared_children(kind: &TypeKind) -> Vec<usize> {
     children
 }
 
-pub(crate) fn obligation_with_cell(types: &[Type]) -> Option<usize> {
+pub(crate) fn invalid_obligation_payload(types: &[Type]) -> Option<(usize, &'static str)> {
     let first = types.iter().position(|ty| matches!(ty.kind, TypeKind::Struct { must_consume: true, .. }))?;
-    // A shared loan can replace the contents of a cell without a mutable
-    // projection. Check the complete instantiated graph, including cycles.
-    // Previously explored cell-free subgraphs can be shared between owners.
+    // A shared loan can change a cell. A dyn signature hides the concrete
+    // storage behind the witness, so its slot types cannot establish that
+    // the payload is cell-free. Share visited subgraphs across marked owners.
     let mut visited = Facts::new(types.len());
     let mut pending = Vec::new();
     for owner in first..types.len() {
@@ -3935,8 +3935,12 @@ pub(crate) fn obligation_with_cell(types: &[Type]) -> Option<usize> {
         while let Some(id) = pending.pop() {
             if visited.at(id) { continue; }
             visited.set(id, true);
-            if matches!(types[id].kind, TypeKind::Cell { .. } | TypeKind::RefCell { .. }) {
-                return Some(owner);
+            match types[id].kind {
+                TypeKind::Cell { .. } | TypeKind::RefCell { .. } =>
+                    return Some((owner, "must-consume payload cannot contain Cell or RefCell")),
+                TypeKind::Dyn { .. } =>
+                    return Some((owner, "must-consume payload cannot contain dyn because its concrete storage is erased")),
+                _ => {}
             }
             pending.extend_from_slice(&declared_children(&types[id].kind));
         }
@@ -3972,8 +3976,8 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             }
         }
     }
-    if obligation_with_cell(types).is_some() {
-        return Err(error(1, "E_OBLIGATION", "must-consume payload cannot contain Cell or RefCell"));
+    if let Some((_, reason)) = invalid_obligation_payload(types) {
+        return Err(error(1, "E_OBLIGATION", reason));
     }
     for ty in types {
         if let TypeKind::Struct { must_consume: true, fields, copy } = &ty.kind {

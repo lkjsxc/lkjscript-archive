@@ -704,9 +704,11 @@ Direct function parameters and results can carry it. The checker refuses
 intrinsic operands/results of this type and payload replacement through its
 place. Mutable borrows, mutable slice borrows and mutable range views into a
 marked local are refused at acquisition because a callee holding only the
-projection could replace the attached payload. The payload's declared type
-graph must also be free of `cell` and `refcell` storage, including indirect and
-recursive edges. These types allow replacement through a shared loan.
+projection could replace the attached payload. The checker follows the payload's declared type graph,
+including indirect and recursive edges. It rejects `cell` and `refcell` because
+a shared loan can replace their contents. It also rejects any reachable
+`dyn` type: a witness can hide such storage behind a shared receiver method.
+This restriction applies even when the current witness is cell-free.
 
 Module privacy applies in the source front end. Checked IR currently admits
 an exact payload move in any function holding the token. Enforcing an owner

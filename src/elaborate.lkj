@@ -715,13 +715,13 @@ fn elaborate_definitions(
         }
     }
     c.check_phantom_types()?;
-    if let Some(owner) = crate::check::obligation_with_cell(&c.types) {
+    if let Some((owner, reason)) = crate::check::invalid_obligation_payload(&c.types) {
         let field = c.nominal_declaration(owner).and_then(|id| match source.declarations[id].item {
             a::Item::Struct(index) => source.structs[index].fields.first(),
             _ => None,
         });
         let span = field.map(|field| field.span).unwrap_or(a::Span::default());
-        return Err(err(span, "E_OBLIGATION", "must-consume payload cannot contain Cell or RefCell"));
+        return Err(err(span, "E_OBLIGATION", reason));
     }
     let mut refinement = c.closures.checked_functions.clone();
     for function in &c.return_inference {

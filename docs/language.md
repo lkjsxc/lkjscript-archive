@@ -558,8 +558,10 @@ modules may pass the whole token to a provider function, but only the defining
 module may access its field. This also applies to tuple patterns. Move the
 payload out before taking a mutable loan into it. The payload type cannot
 contain `Cell` or `RefCell` at any depth in its declared type graph because
-a shared reference to that storage can replace its contents. Other types in
-the same program may use cells.
+a shared reference to that storage can replace its contents. The same graph
+may not contain a trait object such as `Box<dyn Store>`: the concrete type
+behind a shared method could hold a cell. Other types in the program may
+use cells and trait objects.
 
 At a branch join, extracting the payload on one arm leaves an empty shell,
 while passing the token to another function on the other arm leaves no local.
