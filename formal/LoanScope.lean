@@ -40,14 +40,14 @@ theorem no_read_after_release (before after : List Event) :
   | cons e es ih => cases e <;> first | rfl | exact ih | exact no_read_after_retirement _ _
 
 private def refTo (types : List String) (ty target : Nat) : Bool :=
-  match types[ty]?.map words with
-  | some ["type", _, "ref", "shared", dest] => decimal dest.toList == some target
+  match types[ty]?.bind Bundle.typeWords with
+  | some ["ref", "shared", dest] => decimal dest.toList == some target
   | _ => false
 
 private def owned (types : List String) (ty : Nat) : Bool :=
-  match types[ty]?.map words with
-  | some ("type" :: _ :: "struct" :: "copy" :: []) => true
-  | some ["type", _, "array", "3", _] => true
+  match types[ty]?.bind Bundle.typeWords with
+  | some ("struct" :: "copy" :: []) => true
+  | some ["array", "3", _] => true
   | _ => ty == 3
 
 /-- Follow the known caller origins established by the contiguous argument
