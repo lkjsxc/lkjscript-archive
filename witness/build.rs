@@ -7,11 +7,11 @@ use std::io;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-// Rebind one source-library helper while preserving embedded source and comments.
-// Rust's std::io has no capability Directory; the witness bridge supplies it.
-fn bind_directory_identity(text: &str) -> String {
+// Adapt lkjscript-only tokens in the Rust copy while preserving literals and comments.
+fn adapt_source_tokens(text: &str) -> String {
     let bytes = text.as_bytes();
-    let needle = b"std::io::directory_identity";
+    let directory_identity = b"std::io::directory_identity";
+    let empty_authority = b"#[authority()]";
     let mut out = Vec::new();
     let mut at = 0usize;
     while at < bytes.len() {
@@ -62,13 +62,20 @@ fn bind_directory_identity(text: &str) -> String {
                 }
                 if end < bytes.len() && bytes[end] == b'\'' { at = end + 1; }
                 else { at += 1; } // Lifetime, not a character literal.
-            } else if bytes[at..].starts_with(needle)
+            } else if bytes[at..].starts_with(empty_authority) {
+                // The native checker enforces this declaration on the original source.
+                out.resize(out.len() + empty_authority.len(), b' ');
+                at += empty_authority.len();
+                continue;
+            } else if bytes[at..].starts_with(directory_identity)
                 && (at == 0 || !(bytes[at - 1].is_ascii_alphanumeric()
                     || matches!(bytes[at - 1], b'_' | b':' | b'#')))
-                && (at + needle.len() == bytes.len()
-                    || !(bytes[at + needle.len()].is_ascii_alphanumeric() || bytes[at + needle.len()] == b'_')) {
+                && (at + directory_identity.len() == bytes.len()
+                    || !(bytes[at + directory_identity.len()].is_ascii_alphanumeric()
+                        || bytes[at + directory_identity.len()] == b'_')) {
+                // Rust's std::io has no capability Directory.
                 out.extend_from_slice(b"crate::host::directory_identity");
-                at += needle.len();
+                at += directory_identity.len();
                 continue;
             } else {
                 at += 1;
@@ -169,7 +176,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if structural || input.ends_with("src/semantic_facts.lkj") {
         out = out.replace("std::str::trim_ascii(", "crate::trim_source_ascii(");
     }
-    bind_directory_identity(&out)
+    adapt_source_tokens(&out)
 }
 
 fn mirror(source: &Path, destination: &Path, rust_modules: bool) -> io::Result<()> {
@@ -227,19 +234,20 @@ fn main() -> io::Result<()> {
 }
 
 #[test]
-fn directory_binding_preserves_source_literals_and_other_names() {
+fn source_token_adaptation_preserves_literals_and_comments() {
     let text = concat!(
+        "#[authority()]\n",
         "fn call<'a>(root: &'a mut Directory) { std::io::directory_identity(root); }\n",
-        "let quoted = \"std::io::directory_identity(root)\";\n",
-        "let raw = r###\"std::io::directory_identity(root)\"###;\n",
+        "let quoted = \"std::io::directory_identity(root) #[authority()]\";\n",
+        "let raw = r###\"std::io::directory_identity(root) #[authority()]\"###;\n",
         "let byte_raw = br#\"std::io::directory_identity(root)\"#;\n",
         "let quote = '\\\"'; let unicode = 'λ'; let apostrophe = '\\\'';\n",
-        "// std::io::directory_identity(root)\n",
-        "/* outer /* std::io::directory_identity(root) */ tail */\n",
+        "// std::io::directory_identity(root) #[authority()]\n",
+        "/* outer /* std::io::directory_identity(root) #[authority()] */ tail */\n",
         "other::std::io::directory_identity(root); std::io::directory_identity_extra(root);\n",
         "fn again() { std::io::directory_identity(root); }\n",
     );
-    let expected = text
+    let expected = text.replacen("#[authority()]", "              ", 1)
         .replace("{ std::io::directory_identity(root); }", "{ crate::host::directory_identity(root); }");
-    assert_eq!(bind_directory_identity(text), expected);
+    assert_eq!(adapt_source_tokens(text), expected);
 }
