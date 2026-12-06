@@ -57,3 +57,7 @@ Keep guidance concise. Record decisions in direction, current results and next
 actions in status, and contracts in docs/ir.md and docs/language.md. Keep
 optimization results in docs/optimization-ledger.md and link detailed evidence
 from its owning topic.
+
+For optional formal witnesses, bind the selected IR, call targets and any claimed
+native bytes. Derive return origins from bodies before substituting actuals; callers
+can alias. Identify file, lifetime, entry and ISA assumptions for execution claims.
