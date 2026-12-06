@@ -57,3 +57,7 @@ Keep guidance concise. Record decisions in direction, current results and next
 actions in status, and contracts in docs/ir.md and docs/language.md. Keep
 optimization results in docs/optimization-ledger.md and link detailed evidence
 from its owning topic.
+
+For optional formal witnesses, bind the full selected IR body and emitted bytes
+to the theorem. Identify any file projection, entry setup and ISA assumptions
+when reporting what runs on hardware.
