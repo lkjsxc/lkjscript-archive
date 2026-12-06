@@ -8,7 +8,7 @@ mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-calls.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export LEAN_PATH="$tmp"
-for module in Scalar Native Input Calls Bundle CallInput; do
+for module in Scalar Native Input Calls Bundle CallInput CallRules; do
     "$lean" -DwarningAsError=true -o "$tmp/$module.olean" "formal/$module.lean"
 done
 
@@ -30,7 +30,7 @@ for variant in good swapped wrong; do
     "$compiler" run "$file" > "$tmp/native"
     cmp "$tmp/expected" "$tmp/interpreter"
     cmp "$tmp/expected" "$tmp/native"
-    "$lean" --run formal/QuoteIR.lean "$file" "$tmp/Actual.lean" CallInput
+    "$lean" --run formal/QuoteIR.lean "$file" "$tmp/Actual.lean" CallRules
     cat >> "$tmp/Actual.lean" <<'LEAN'
 open Lkj Lkj.Calls
 def args : List Expr := [.arg 0, .arg 1]
@@ -40,11 +40,11 @@ LEAN
     good)
         echo 'example : certifies rows 3 [] (.bin .xor (.bin .and (.lit 50) (.lit 15)) (.lit 5)) = true := by decide' >> "$tmp/Actual.lean"
         cat >> "$tmp/Actual.lean" <<'LEAN'
-theorem entryForAllWords : ∃ fs, parseProgram rows = some fs ∧ ∀ x y : Word,
-    run id Bin.eval fs fs.length 2 [x, y] = some ((x &&& 15) ^^^ y) := by
-  obtain ⟨fs, hp, h⟩ := file_result rows 2 args wanted (by decide)
-  exact ⟨fs, hp, fun x y => by
-    simpa [args, wanted, Expr.eval, Bin.eval] using h (fun i => if i = 0 then x else y)⟩
+theorem entryForAllWords : ∃ fs, parseProgram rows = some fs ∧ ∀ x y w : Word,
+    Returns fs 2 [x, y] w ↔ w = ((x &&& 15) ^^^ y) := by
+  obtain ⟨fs, hp, h⟩ := certified_return rows 2 args wanted (by decide)
+  exact ⟨fs, hp, fun x y w => by
+    simpa [args, wanted, Expr.eval, Bin.eval] using h (fun i => if i = 0 then x else y) w⟩
 #print axioms entryForAllWords
 LEAN
         ;;
@@ -67,10 +67,34 @@ done
 sed 's/^@2:1 return 5$/@2:1 return 0/' "$tmp/good.lkjir" > "$tmp/dead.lkjir"
 if "$compiler" check "$tmp/dead.lkjir" > "$tmp/refusal" 2>&1; then exit 1; fi
 grep -F 'E_MOVE' "$tmp/refusal"
-"$lean" --run formal/QuoteIR.lean "$tmp/dead.lkjir" "$tmp/Dead.lean" CallInput
+"$lean" --run formal/QuoteIR.lean "$tmp/dead.lkjir" "$tmp/Dead.lean" CallRules
 cat >> "$tmp/Dead.lean" <<'LEAN'
 open Lkj Lkj.Calls
 example : (parseProgram rows).isSome = true := by decide
 example : ((parseProgram rows).bind fun fs => run Expr.lit Expr.bin fs fs.length 2 [.arg 0, .arg 1]) = none := by decide
 LEAN
 "$lean" -DwarningAsError=true "$tmp/Dead.lean"
+# Both rows parse; only the call graph check rejects the self edge.
+sed 's/^@3:35 call 4 1 2 3$/@3:35 call 4 2 2 3/' "$tmp/good.lkjir" > "$tmp/cycle.lkjir"
+"$compiler" check "$tmp/cycle.lkjir"
+"$lean" --run formal/QuoteIR.lean "$tmp/cycle.lkjir" "$tmp/Cycle.lean" CallRules
+cat >> "$tmp/Cycle.lean" <<'LEAN'
+open Lkj.Calls
+example : (parseFunctions rows).isSome = true := by decide
+example : ((parseFunctions rows).map closedGraph) = some false := by decide
+example : (parseProgram rows).isNone = true := by decide
+LEAN
+"$lean" -DwarningAsError=true "$tmp/Cycle.lean"
+
+# Ordered consumption detects the second use even though both formals are i64.
+sed 's/^@3:35 call 4 1 2 3$/@3:35 call 4 1 2 2/' "$tmp/good.lkjir" > "$tmp/duplicate.lkjir"
+if "$compiler" check "$tmp/duplicate.lkjir" > "$tmp/refusal" 2>&1; then exit 1; fi
+grep -F 'E_MOVE' "$tmp/refusal"
+"$lean" --run formal/QuoteIR.lean "$tmp/duplicate.lkjir" "$tmp/Duplicate.lean" CallRules
+cat >> "$tmp/Duplicate.lean" <<'LEAN'
+open Lkj Lkj.Calls
+example : (parseProgram rows).isSome = true := by decide
+example : ((parseProgram rows).bind fun fs => run Expr.lit Expr.bin fs fs.length 2 [.arg 0, .arg 1]) = none := by decide
+LEAN
+"$lean" -DwarningAsError=true "$tmp/Duplicate.lean"
+echo 'ok self edge declined by graph check and duplicate argument declined during consumption'
