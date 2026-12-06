@@ -175,9 +175,10 @@ pub fn issue(request: i64) -> Pending { Pending { request: Box::new(request) } }
 pub fn settle(pending: Pending) -> i64 { let request = pending.request; *request }
 SOURCE
 cat > "$unit_root/app.lkj" <<'SOURCE'
-pub fn main() -> i64 {
+pub fn main() {
     let pending = crate::provider::issue(41i64);
-    crate::provider::settle(pending)
+    let request = crate::provider::settle(pending);
+    assert_eq!(request, 41i64);
 }
 SOURCE
 unit_opts=(units.lkj --source-dir "$unit_root" --store "$unit_root/store" --store-key "$unit_key" --stats)
@@ -186,6 +187,15 @@ record units-cold "$compiler" check-units "${unit_opts[@]}"
 record units-warm "$compiler" check-units "${unit_opts[@]}"
 [[ $(cat "$work/units-warm.exit") == 0 ]]
 grep -Fq 'checked=0 reused=2' "$work/units-warm.out"
-sed -i 's/crate::provider::settle(pending)/drop(pending); 41i64/' "$unit_root/app.lkj"
+record units-link "$compiler" build-units "${unit_opts[@]}" -o "$work/linked"
+[[ $(cat "$work/units-link.exit") == 0 ]]
+accept linked-run "$work/linked"
+cp "$work/linked" "$work/linked-good"
+cp "$unit_root/app.lkj" "$work/good-app.lkj"
+sed 's/let request = crate::provider::settle(pending);/let boxed = pending.request; let request = *boxed;/' "$work/good-app.lkj" > "$unit_root/app.lkj"
+refuse unit-extraction 'only the defining module may access must-consume payload Pending.request' \
+    "$compiler" build-units "${unit_opts[@]}" -o "$work/linked"
+cmp "$work/linked-good" "$work/linked"
+sed 's/let request = crate::provider::settle(pending);/drop(pending); let request = 41i64;/' "$work/good-app.lkj" > "$unit_root/app.lkj"
 refuse unit-drop 'live must-consume obligation' "$compiler" check-units "${unit_opts[@]}"
-printf 'ok D5 must-consume: source/raw IR, both engines, early return, trap, forged handler limit, unit reuse\n'
+printf 'ok D5 must-consume: source/raw IR, both engines, early return, trap, forged handler limit, unit reuse and linked settlement\n'
