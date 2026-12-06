@@ -1,4 +1,4 @@
-import Obligation
+import ObligationFacts
 
 /-! Decode the standalone ownership effects of the first three definitions in
 the delivery image. The kernel already checks the other locals, IO, loans,
@@ -60,34 +60,50 @@ private def fieldTypes : Tokens → Result (List Nat)
   | _ :: ty :: more => return (← nat ty) :: (← fieldTypes more)
   | _ => throw .format
 
-private def typeChildren : Tokens → Result (List Nat)
-  | "struct" :: _ :: fields => fieldTypes fields
+private def typeRow : Tokens → Result TypeRow
+  | "struct" :: flag :: fields => do
+    require (["consume","copy","move"].contains flag)
+    return .record (flag == "consume") (flag == "copy") (← fieldTypes fields)
+  | ["cell",n] | ["refcell",n] => return .cell (← nat n)
   | ["ref", _, n] | ["slice", _, n] | ["vec", n] | ["box", n]
-  | ["array", n, _] => return [← nat n]
-  | ["enum", _] | ["int", _, _] => pure []
+  | ["array", n, _] => return .one (← nat n)
+  | ["enum", _] => pure (.sum [])
+  | ["int", _, _] => pure .leaf
   | [tag] => if ["unit","bool","char","f32","f64","file","world","str","stdout"].contains tag
-      then pure [] else throw .format
+      then pure .leaf else throw .format
   | _ => throw .format
 
 private def typeTable (rows : List String) : Result Unit := do
   let mut n := 0
+  let mut rev : List TypeRow := []
+  let mut owner := none
+  let mut boxI64 := false
   for line in rows do
     let mut children := []
     if begins line "type " then
       let (name,shape) ← named "type" line
-      if n == 24 then require (name == "Pending" && shape == ["struct","consume","\"request\"","25"])
-      if n == 25 then require (shape == ["box","3"])
-      if n != 24 then require (!(shape.contains "consume"))
-      children ← typeChildren shape
+      let row ← typeRow shape
+      if n == 24 then
+        let ["struct","consume","\"request\"",payload] := shape | throw .format
+        require (name == "Pending")
+        owner := some (line, ← nat payload)
+      if n == 25 then boxI64 := shape == ["box","3"]
+      if n != 24 then require (!row.marked)
+      rev := row :: rev
+      children := row.children
       n := n + 1
     else if begins line "variant " then
       let (_,fields) ← named "variant" line
       children ← fieldTypes fields
+      let .sum variants :: rest := rev | throw .format
+      rev := .sum (children :: variants) :: rest
     else require (line == "endtype")
     if children.contains 24 then
       if (step {} .nestedToken).isNone then throw (.atType (n-1) line)
       else throw .format
-  require (n > 25)
+  let some (decl,payload) := owner | throw .format
+  unless payloadCellFree rev.reverse payload do throw (.atType 24 decl)
+  require (payload == 25 && boxI64)
 
 inductive RowOp where
   | exec (op : Op)
@@ -97,6 +113,19 @@ inductive RowOp where
 structure Row where
   site : Site
   instruction : RowOp
+
+/-- Validate canonical place tokens even for a row that will be refused by
+the projected-loan guard. Index projections reference a local slot. -/
+private def projections (slots : Nat) : Tokens → Result Unit
+  | [] => pure ()
+  | "deref" :: rest => projections slots rest
+  | "field" :: k :: rest => do let _ ← nat k; projections slots rest
+  | "index" :: i :: rest => do require ((← nat i) < slots); projections slots rest
+  | "variant" :: tag :: k :: rest => do
+    let _ ← nat tag
+    let _ ← nat k
+    projections slots rest
+  | _ => throw .format
 
 private def operation (locals : Array Nat) (ws : Tokens) : Result RowOp := do
   let slot := fun s => do
@@ -111,9 +140,19 @@ private def operation (locals : Array Nat) (ws : Tokens) : Result RowOp := do
     pure (RowOp.exec .nop)
   match ws with
   | ["int",d,_] | ["unit",d] => ordinary [d]
-  | ["borrow",d,"mut",s,"deref"] =>
-    if tagged (← slot d) || tagged (← slot s) then return .exec .borrowToken
+  | "borrow" :: d :: "mut" :: s :: place | "slice-borrow" :: d :: "mut" :: s :: place =>
+    if tagged (← slot s) && !place.isEmpty then
+      let _ ← slot d
+      projections locals.size place
+      return .exec .borrowToken
+    require (ws.head? == some "borrow" && place == ["deref"])
     ordinary [d,s]
+  | "view-range" :: d :: "mut" :: bound :: a :: b :: s :: place =>
+    require (bound == "exclusive" || bound == "inclusive")
+    let _ ← [d,a,b].mapM slot
+    require (tagged (← slot s) && !place.isEmpty)
+    projections locals.size place
+    return .exec .borrowToken
   | ["read",d,"move",s,"field","0"] =>
     let i ← slot s
     require (tagged i && ty (← slot d) == 25)

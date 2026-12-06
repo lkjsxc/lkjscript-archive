@@ -113,6 +113,18 @@ sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/borrow_paylo
 accept borrow-ir "$compiler" ir "$work/borrow-unmarked.lkj" --no-store -o "$work/borrow-unmarked.lkjir"
 sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/borrow-unmarked.lkjir" > "$work/borrow-raw.lkjir"
 fails_at borrow-raw "$work/borrow-raw.lkjir" '7:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+# A shared Cell/RefCell reference can replace the request from another helper.
+for case in shared_cell shared_refcell; do
+    fails_at "$case" "$fixtures/$case.lkj" '3:18: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
+    sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/$case.lkj" > "$work/$case-plain.lkj"
+    passes_scalar "$case-plain" "$work/$case-plain.lkj" 42
+done
+# A cell elsewhere in the program is harmless, including in a program whose
+# marked payload type has a Box/Option cycle. A cell in that cycle is refused.
+passes_scalar recursive "$fixtures/recursive_payload.lkj" 41
+sed -e 's/value: i64/value: Cell<i64>/' -e 's/value: 39i64/value: Cell::new(39i64)/' \
+    -e 's/node.value +/node.value.get() +/' "$fixtures/recursive_payload.lkj" > "$work/recursive-cell.lkj"
+fails_at recursive-cell "$work/recursive-cell.lkj" '5:18: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
 passes_scalar shared-views "$fixtures/payload_views.lkjir" 41
 for projection in slice range; do
     if [[ $projection == slice ]]; then row='@3 slice-borrow 4'; else row='@7 view-range 5'; fi

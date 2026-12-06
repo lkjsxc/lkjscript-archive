@@ -715,6 +715,14 @@ fn elaborate_definitions(
         }
     }
     c.check_phantom_types()?;
+    if let Some(owner) = crate::check::obligation_with_cell(&c.types) {
+        let field = c.nominal_declaration(owner).and_then(|id| match source.declarations[id].item {
+            a::Item::Struct(index) => source.structs[index].fields.first(),
+            _ => None,
+        });
+        let span = field.map(|field| field.span).unwrap_or(a::Span::default());
+        return Err(err(span, "E_OBLIGATION", "must-consume payload cannot contain Cell or RefCell"));
+    }
     let mut refinement = c.closures.checked_functions.clone();
     for function in &c.return_inference {
         refinement.insert(*function);
@@ -888,6 +896,10 @@ impl Compiler<'_> {
 }
 
 impl Compiler<'_> {
+    fn nominal_declaration(&self, ty: usize) -> Option<a::DeclarationId> {
+        let (name, _) = self.applications.get(&ty)?;
+        self.declaration_names.get(name).copied()
+    }
     fn declaration_item(&self, path: &a::Path) -> Option<a::Item> {
         path.declaration
             .and_then(|id| self.source.declarations.get(id))

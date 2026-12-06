@@ -3900,6 +3900,50 @@ fn must_consume(types: &[Type], ty: usize) -> bool {
     matches!(types[ty].kind, TypeKind::Struct { must_consume: true, .. })
 }
 
+// All declared edges, including indirect storage and callable signatures.
+fn declared_children(kind: &TypeKind) -> Vec<usize> {
+    let mut children = direct_children(kind);
+    match kind {
+        TypeKind::Function { params, result, .. } => {
+            children.extend_from_slice(params);
+            children.push(*result);
+        }
+        TypeKind::Dyn { slots, .. } => {
+            for slot in slots {
+                children.extend_from_slice(&slot.params);
+                children.push(slot.result);
+            }
+        }
+        TypeKind::Ref { inner, .. } | TypeKind::Slice { inner, .. }
+        | TypeKind::Vec { inner } | TypeKind::Box { inner } => children.push(*inner),
+        TypeKind::Guard { reference, .. } => children.push(*reference),
+        _ => {}
+    }
+    children
+}
+
+pub(crate) fn obligation_with_cell(types: &[Type]) -> Option<usize> {
+    let first = types.iter().position(|ty| matches!(ty.kind, TypeKind::Struct { must_consume: true, .. }))?;
+    // A shared loan can replace the contents of a cell without a mutable
+    // projection. Check the complete instantiated graph, including cycles.
+    // Previously explored cell-free subgraphs can be shared between owners.
+    let mut visited = Facts::new(types.len());
+    let mut pending = Vec::new();
+    for owner in first..types.len() {
+        if !must_consume(types, owner) { continue; }
+        pending.push(owner);
+        while let Some(id) = pending.pop() {
+            if visited.at(id) { continue; }
+            visited.set(id, true);
+            if matches!(types[id].kind, TypeKind::Cell { .. } | TypeKind::RefCell { .. }) {
+                return Some(owner);
+            }
+            pending.extend_from_slice(&declared_children(&types[id].kind));
+        }
+    }
+    None
+}
+
 fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     let expected = primitives();
     if types.len() < expected.len() {
@@ -3911,23 +3955,12 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
         }
     }
     for ty in types {
-        let mut children = direct_children(&ty.kind);
-        match &ty.kind {
-            TypeKind::Function { params, result, .. } => { children.extend_from_slice(params); children.push(*result); }
-            TypeKind::Dyn { slots, .. } => { for slot in slots { children.extend_from_slice(&slot.params); children.push(slot.result); } }
-            TypeKind::Int { bits, .. } => {
-                if !matches!(*bits, 8 | 16 | 32 | 64 | 128) {
-                    return Err(error(1, "E_IR", "unsupported integer representation"));
-                }
+        if let TypeKind::Int { bits, .. } = &ty.kind {
+            if !matches!(*bits, 8 | 16 | 32 | 64 | 128) {
+                return Err(error(1, "E_IR", "unsupported integer representation"));
             }
-            TypeKind::Ref { inner, .. }
-            | TypeKind::Slice { inner, .. }
-            | TypeKind::Vec { inner }
-            | TypeKind::Box { inner } => children.push(*inner),
-            TypeKind::Guard { reference, .. } => children.push(*reference),
-            _ => {}
         }
-        for child in children {
+        for child in declared_children(&ty.kind) {
             if child >= types.len() {
                 return Err(error(1, "E_IR", "unknown type reference"));
             }
@@ -3938,6 +3971,9 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
                 return Err(error(1, "E_OBLIGATION", "must-consume type cannot be nested or borrowed"));
             }
         }
+    }
+    if obligation_with_cell(types).is_some() {
+        return Err(error(1, "E_OBLIGATION", "must-consume payload cannot contain Cell or RefCell"));
     }
     for ty in types {
         if let TypeKind::Struct { must_consume: true, fields, copy } = &ty.kind {

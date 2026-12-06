@@ -139,7 +139,8 @@ inductive TypeRow where
   | leaf
   | record (marked copy : Bool) (fields : List Nat)
   | sum (variants : List (List Nat))
-  | one (child : Nat) -- Array, Cell, RefCell, Ref, Slice, Vec, Box or Guard
+  | one (child : Nat) -- Array, Ref, Slice, Vec, Box or Guard
+  | cell (child : Nat) -- Cell or RefCell
   | callable (sig : Signature)
   | dynSlots (sigs : List Signature)
   deriving Repr
@@ -148,13 +149,110 @@ def TypeRow.children : TypeRow → List Nat
   | .leaf => []
   | .record _ _ fields => fields
   | .sum variants => variants.flatten
-  | .one child => [child]
+  | .one child | .cell child => [child]
   | .callable sig => sig.params ++ [sig.result]
   | .dynSlots sigs => sigs.flatMap (fun sig => sig.params ++ [sig.result])
 
 def TypeRow.marked : TypeRow → Bool
   | .record m _ _ => m
   | _ => false
+
+def TypeRow.isCell : TypeRow → Bool
+  | .cell _ => true
+  | _ => false
+
+/-- Depth-first worklist. Each expanded row is marked before its children
+are enqueued. The root contributes one pending item and each expanded row
+contributes at most its declared edge count, including duplicate edges.
+The structural recursion budget therefore covers cyclic graphs too. -/
+private def visit (rows : List TypeRow) : Nat → List Nat → List Nat → Option (List Nat)
+  | _, [], seen => some seen
+  | 0, _ :: _, _ => none
+  | n+1, i :: todo, seen =>
+    if i ∈ seen then visit rows n todo seen
+    else match rows[i]? with
+    | none => none
+    | some row =>
+      if row.isCell then none else visit rows n (row.children ++ todo) (i :: seen)
+
+def payloadCellFree (rows : List TypeRow) (start : Nat) : Bool :=
+  (visit rows (1 + (rows.map (·.children.length)).sum) [start] []).isSome
+
+/-- Every checked node is an existing non-cell whose every declared child is
+checked. Budget exhaustion cannot justify admission. -/
+private def checkedAt (rows : List TypeRow) (out : List Nat) (i : Nat) : Prop :=
+  ∃ row, rows[i]? = some row ∧ row.isCell = false ∧ ∀ c ∈ row.children, c ∈ out
+
+private theorem visit_spec {rows : List TypeRow} {fuel : Nat} {todo seen out : List Nat}
+    (ok : visit rows fuel todo seen = some out) :
+    (∀ i ∈ seen ++ todo, i ∈ out) ∧ (∀ i ∈ out, i ∉ seen → checkedAt rows out i) := by
+  induction fuel generalizing todo seen with
+  | zero => cases todo <;> simp_all [visit]
+  | succ n ih =>
+    cases todo with
+    | nil => simp_all [visit]
+    | cons i todo =>
+      by_cases old : i ∈ seen
+      · have sub := ih (by simpa [visit, old] using ok : visit rows n todo seen = some out)
+        constructor
+        · intro x hx
+          apply sub.1
+          simp only [List.mem_append, List.mem_cons] at hx ⊢
+          rcases hx with h | rfl | h
+          · exact Or.inl h
+          · exact Or.inl old
+          · exact Or.inr h
+        · exact sub.2
+      · cases found : rows[i]? with
+        | none => simp [visit, old, found] at ok
+        | some row =>
+          by_cases bad : row.isCell = true
+          · simp [visit, old, found, bad] at ok
+          · have sub := ih (by simpa [visit, old, found, bad] using ok :
+                visit rows n (row.children ++ todo) (i :: seen) = some out)
+            constructor
+            · intro x hx
+              apply sub.1
+              simp only [List.mem_append, List.mem_cons] at hx ⊢
+              rcases hx with h | rfl | h
+              · exact Or.inl (Or.inr h)
+              · exact Or.inl (Or.inl rfl)
+              · exact Or.inr (Or.inr h)
+            · intro x hx fresh
+              by_cases eqn : x = i
+              · subst x
+                refine ⟨row,found,by simpa using bad,?_⟩
+                intro c hc
+                exact sub.1 c (by simp [hc])
+              · exact sub.2 x hx (by simp [eqn, fresh])
+
+/-- Finite walks in the declared graph. The index may repeat; a cycle can
+be traversed any number of times before leaving it. -/
+inductive TypeReach (rows : List TypeRow) (start : Nat) : Nat → Prop where
+  | root : TypeReach rows start start
+  | edge (path : TypeReach rows start i) (found : rows[i]? = some row)
+      (child : c ∈ row.children) : TypeReach rows start c
+
+theorem payloadCellFree_sound {rows : List TypeRow} {start i : Nat} {row : TypeRow}
+    (admit : payloadCellFree rows start = true) (path : TypeReach rows start i)
+    (found : rows[i]? = some row) : row.isCell = false := by
+  unfold payloadCellFree at admit
+  cases done : visit rows (1 + (rows.map (·.children.length)).sum) [start] [] with
+  | none => simp [done] at admit
+  | some out =>
+    have spec := visit_spec done
+    have closed : ∀ k ∈ out, checkedAt rows out k := fun k hk => spec.2 k hk (by simp)
+    have reached : i ∈ out := by
+      clear found
+      induction path with
+      | root => exact spec.1 start (by simp)
+      | edge _ atRow child ih =>
+        obtain ⟨_, checked, _, children⟩ := closed _ ih
+        cases atRow.symm.trans checked
+        exact children _ child
+    obtain ⟨_, checked, good, _⟩ := closed _ reached
+    cases found.symm.trans checked
+    exact good
 
 private def plain (rows : List TypeRow) (i : Nat) : Bool :=
   (rows[i]?).any (fun row => !row.marked)
@@ -164,7 +262,7 @@ obligation delta only queries it on the exact sole payload. -/
 def rowOK (rows : List TypeRow) (isCopy : Nat → Bool) (row : TypeRow) : Bool :=
   row.children.all (plain rows) &&
     match row with
-    | .record true false [inner] => !isCopy inner
+    | .record true false [inner] => !isCopy inner && payloadCellFree rows inner
     | .record true _ _ => false
     | _ => true
 
@@ -195,6 +293,18 @@ theorem checked_marked_shape {rows : List TypeRow} {isCopy : Nat → Bool}
   | cons i tail =>
     cases tail <;> simp_all [rowOK]
 
+theorem checked_payload_cell_free {rows : List TypeRow} {isCopy : Nat → Bool}
+    {w : List Nat} {payload i : Nat} {row : TypeRow} (ok : schemaOK rows isCopy w = true)
+    (owner : TypeRow.record true false [payload] ∈ rows)
+    (path : TypeReach rows payload i) (found : rows[i]? = some row) : row.isCell = false := by
+  have checked := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1 _ owner
+  exact payloadCellFree_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).2).2 path found
+
+-- A self-cycle terminates. A later outgoing edge from a cycle must still be checked.
+example : payloadCellFree [.one 0] 0 = true := rfl
+example : payloadCellFree [.record false false [1,2], .one 0, .cell 0] 0 = false := rfl
+example : payloadCellFree [.one 1, .cell 2, .leaf] 0 = false := rfl
+
 /-- The intrinsic's argument and result types are mandatory, including on
 unreachable rows which the kernel still type-checks. -/
 def intrinsicOK (rows : List TypeRow) (dst : Nat) (args : List Nat) : Bool :=
@@ -205,6 +315,8 @@ theorem checked_intrinsic_unmarked {rows : List TypeRow} {dst i : Nat}
     (used : i ∈ dst :: args) (found : rows[i]? = some row) : row.marked = false :=
   plain_unmarked found (List.all_eq_true.mp ok i used)
 
+#print axioms payloadCellFree_sound
+#print axioms checked_payload_cell_free
 #print axioms marked_projection_readonly
 #print axioms checked_edge_unmarked
 #print axioms checked_witness_unmarked

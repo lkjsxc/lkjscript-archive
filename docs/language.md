@@ -556,7 +556,10 @@ The payload must be private to the defining module. `pub(self)` and a
 visibility path resolving to that module are allowed. Sibling and descendant
 modules may pass the whole token to a provider function, but only the defining
 module may access its field. This also applies to tuple patterns. Move the
-payload out before taking a mutable loan into it.
+payload out before taking a mutable loan into it. The payload type cannot
+contain `Cell` or `RefCell` at any depth in its declared type graph because
+a shared reference to that storage can replace its contents. Other types in
+the same program may use cells.
 
 At a branch join, extracting the payload on one arm leaves an empty shell,
 while passing the token to another function on the other arm leaves no local.

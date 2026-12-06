@@ -703,8 +703,14 @@ or indirect callable/interface signature. Dyn witnesses cannot erase it.
 Direct function parameters and results can carry it. The checker refuses
 intrinsic operands/results of this type and payload replacement through its
 place. Mutable borrows, mutable slice borrows and mutable range views into a
-marked local are refused at acquisition: a callee holding just the mutable
-payload projection could replace it without seeing the marked owner.
+marked local are refused at acquisition because a callee holding only the
+projection could replace the attached payload. The payload's declared type
+graph must also be free of `cell` and `refcell` storage, including indirect and
+recursive edges. These types allow replacement through a shared loan.
+
+Module privacy applies in the source front end. Checked IR currently admits
+an exact payload move in any function holding the token. Enforcing an owner
+unit on that move requires the seal described below.
 
 Normal drop/drop-if of a live marked local requires the sole field to be
 definitely moved. Dropping its live projected field directly is also refused.
