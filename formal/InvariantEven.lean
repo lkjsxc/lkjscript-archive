@@ -126,16 +126,36 @@ theorem brokenRefused : ¬ Evidence broken.provider m := by
     (s := (⟨maxSigned, 0xfffffffffffffffe⟩ : Pair)) (by decide)
   exact (by decide : ¬ Even.fits maxSigned) inv.1
 
-/-- Dropping the predicate leaves the bodies and the public law unchanged.
-    At this physically representable pair the cache equals the modular double,
-    but the reader overflows. No partial model can repair a failing reader. -/
-theorem unrestrictedRefused (decode : Pair → Option Word) :
-    ¬ Evidence {good.provider with valid := fun _ => True, model := decode} m := by
+private theorem readerRefutes {p : Provider S} (valid : p.valid s)
+    (failure : p.body.read .left s = none) : ¬ Evidence p m := by
   intro ev
-  let s : Pair := ⟨0x8000000000000000, 0⟩
-  obtain ⟨w, _, read⟩ := ev.observe s trivial
-  have wrong : good.provider.body.read .left s = none := by decide
-  exact Option.noConfusion (wrong.symm.trans (read .left))
+  obtain ⟨_, _, read⟩ := ev.observe s valid
+  exact Option.noConfusion (failure.symm.trans (read .left))
+
+/-- Changing the predicate or the ghost model cannot rescue the corrupt
+    constructor: it publishes this exact pair, and reading it fails. -/
+theorem brokenAnyDeclaration (inv : Pair → Prop) (decode : Pair → Option Word) :
+    ¬ Evidence {broken.provider with valid := inv, model := decode} m := by
+  intro ev
+  let s : Pair := ⟨maxSigned, 0xfffffffffffffffe⟩
+  have made : broken.provider.body.make 0xffffffffffffffff = some s := rfl
+  have failed : broken.provider.body.read .left s = none := by decide
+  exact readerRefutes (establishes ev made) failed ev
+
+private theorem offRange : good.provider.body.read .left ⟨0x8000000000000000, 0⟩ = none := by decide
+
+/-- Dropping the predicate leaves the bodies and the public law unchanged.
+    No partial model can repair a failing reader. -/
+theorem unrestrictedRefused (decode : Pair → Option Word) :
+    ¬ Evidence {good.provider with valid := fun _ => True, model := decode} m :=
+  readerRefutes trivial offRange
+
+/-- The same counterexample satisfies the cache equation on its own. -/
+theorem cacheAloneRefused (decode : Pair → Option Word) :
+    ¬ Evidence {good.provider with
+      valid := fun s => s.spare = Even.double s.half
+      model := decode} m :=
+  readerRefutes (by decide : (0 : Word) = Even.double 0x8000000000000000) offRange
 
 /-- The second invariant conjunct matters independently of the range check. -/
 theorem rangeAloneRefused :
@@ -165,11 +185,6 @@ theorem allClients (admitted : admit edge edge c = true) :
     run old.provider.body false [] [] c = run good.provider.body false [] [] c :=
   linkedOpacity (install old oldValid admitted) (install good goodValid admitted)
 
-#print axioms addSelf
-#print axioms oldValid
-#print axioms goodValid
-#print axioms allClients
-#print axioms cachedFactoryMeaning
 theorem rangeEdges :
     (Even.contract surface).make 0x3fffffffffffffff = some 0x7ffffffffffffffe ∧
     (Even.contract surface).make 0x4000000000000000 = none ∧
@@ -179,6 +194,13 @@ theorem rangeEdges :
 theorem failurePrefix : run good.provider.body false [] []
     (.emit (.literal 7) (.make (.literal maxSigned) (.ret (.literal 1)))) = ([7], none) := by decide
 
+#print axioms addSelf
+#print axioms oldValid
+#print axioms goodValid
+#print axioms allClients
+#print axioms cachedFactoryMeaning
+#print axioms brokenAnyDeclaration
+#print axioms cacheAloneRefused
 #print axioms rangeEdges
 #print axioms failurePrefix
 #print axioms brokenRefused
