@@ -16,6 +16,10 @@
 - World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
+- The [generic-owner D1 probe](../formal/generic-owners.md) proves authenticated
+  operation provenance and records the remaining `Vault<T>` refusal. Private
+  generic edits still recheck consumers; a checked parameter/package rule is
+  the next bounded design, with monomorphic demand units retained as an alternative.
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
