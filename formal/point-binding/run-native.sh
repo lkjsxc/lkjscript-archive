@@ -66,6 +66,7 @@ build_pair matrix.selected.lkjir retarget matrix.retarget
 cmp matrix.retarget.stock.elf matrix.retarget.experiment.elf
 printf 'retarget: complete guarded native ELF byte-identical\n'
 # Different image, identical total body/site: the certificate cannot follow it.
+run_case matrix.original.lkjir probe 42 matrix.original
 build_pair matrix.original.lkjir probe matrix.original
 cmp matrix.original.stock.elf matrix.original.experiment.elf
 printf 'pre-optimization image: complete guarded native ELF byte-identical\n'

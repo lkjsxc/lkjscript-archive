@@ -52,7 +52,7 @@ for (const [start, end, needles] of [
 // initialized/consumed slots, not just the concrete storage writes.
 function flowArms(file) {
   const source = read(stack+'/src/check/kernel/'+file+'.lkj');
-  const part = section(source, 'fn transfer(state:', '\nfn forward(');
+  const part = section(source, 'fn transfer(state:', '\n}\n');
   const lines = part.split('\n');
   const starts = lines.map((l,i)=>/^        Op::/.test(l)?i:-1).filter(i=>i>=0);
   const arms = new Map();
