@@ -119,7 +119,15 @@ Its separate admission payload binds the exact input, checked body and
 dependencies. Store authentication binds the exact compiler producer, private
 key domain, namespace and lookup key as well as payload bytes. The private
 `ProofDomain` and `VerifiedPayload` types preserve those bindings; a caller
-cannot substitute a boolean claiming verification.
+cannot substitute a boolean claiming verification. Authentication alone also cannot
+prove that a caller-selected key belongs to the trusted driver. The pure checker
+only restores an interface with an exact receipt minted from a previously checked
+interface. The production CLI is mounted inside the fixed checker facade and
+uses its ancestor-scoped restoration operation after selecting the private
+store and authenticated input claims; ordinary same-crate modules and unit
+consumers cannot access this operation. The pure facade has no CLI child.
+Neither a raw header nor a newly authenticated caller-selected claim creates
+checker authority.
 
 A wrong producer, key, unit, input, dependency, namespace, payload or framing
 cannot grant admission. A damaged cache entry is discarded and independently
@@ -407,3 +415,25 @@ meaning retains predicates but ignores their positions.
 `tools/spec-contracts-test.sh COMPILER` covers both engines, forged encodings and
 authenticated imports, with unit reuse/invalidation and query controls in
 `tools/spec-contracts-units-test.sh`.
+
+## Real compiler checker partition
+
+The Track E1 fixture in `examples/compiler_check_units` stages the actual
+IR/transport modules and pure checker under explicit unit roots. Run
+`bash tools/compiler-check-units-test.sh target/lkjscript` after bootstrap.
+The production checker is not replaced by a reduced fixture. Its admission
+and proof facade has explicit empty host ceilings.
+
+Source projection preserves compiler-generated derive declarations as
+templates: generated implementation spans are not authored bodies that can
+be erased. Independently lowered generic destructor identities retain the
+canonical owner origin rather than the local declaration-arena ordinal.
+Canonical ordering of those generic bindings makes the same specialization
+link across distinct unit elaborations.
+
+With `--stats`, `LKJSCRIPT_UNIT_DETAIL` reports a unit's selected identities,
+actual admitted local body count (zero for reused units) and object digest/key
+and code size when available. `LKJSCRIPT_UNIT_AUTHORITY` reports the declared
+and reachable host operations of defined bounded functions. These receipts
+are observations, never inputs to admission. The digest instrumentation
+includes encoding the object in the measured run.

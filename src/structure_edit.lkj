@@ -164,8 +164,8 @@ pub fn select_requirements(catalog: &semantic::Catalog, require: &[Requirement])
 }
 /// Evaluate selected requirements over both independently checked programs.
 /// Every verdict is reported; anything other than PROVEN refuses publication.
-pub fn require(selected: &[Requirement], before: &semantic::Catalog, old: &ir::CheckedProgram,
-    after: &semantic::Catalog, new: &ir::CheckedProgram) -> Result<String, String> {
+pub fn require(selected: &[Requirement], before: &semantic::Catalog, old: &crate::check::CheckedProgram,
+    after: &semantic::Catalog, new: &crate::check::CheckedProgram) -> Result<String, String> {
     if selected.is_empty() { return Ok(String::new()); }
     let old_contracts = semantic_facts::contracts(before, old)?;
     let new_contracts = semantic_facts::contracts(after, new)?;

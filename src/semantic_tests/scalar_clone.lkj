@@ -1,7 +1,7 @@
 //! Scalar Clone stays an ordinary read; nominal Clone and cleanup stay observable.
 use crate::{check, embedded, frontend, interpreter, ir, ir_text, source};
 
-fn compile(text: &str) -> Result<ir::CheckedProgram, crate::diagnostic::Diagnostic> {
+fn compile(text: &str) -> Result<crate::check::CheckedProgram, crate::diagnostic::Diagnostic> {
     let parsed = source::load("clone.lkj", Some("$std/lib.lkj"), &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
         Ok(if path == "clone.lkj" {
             Some(text.as_bytes().to_vec())
@@ -11,7 +11,7 @@ fn compile(text: &str) -> Result<ir::CheckedProgram, crate::diagnostic::Diagnost
     }).unwrap();
     frontend::check_source(&parsed)
 }
-fn checked(text: &str) -> ir::CheckedProgram { compile(text).unwrap() }
+fn checked(text: &str) -> crate::check::CheckedProgram { compile(text).unwrap() }
 fn entry(program: &ir::Program) -> usize {
     program.functions.iter().position(|function| function.name == "probe").unwrap()
 }

@@ -3,14 +3,14 @@ use crate::{check, frontend, interpreter, ir, ir_text, native, optimizer, reuse,
 mod forwarding;
 mod wrappers;
 
-fn compiled_files(root: &str, files: Vec<source::SourceInput>) -> reuse::Checked {
+fn compiled_files(root: &str, files: Vec<source::SourceInput>) -> crate::check::Checked {
     let checked = frontend::check_bundle(&source::SourceBundle {
         configuration: crate::ast::BuildConfiguration::default(),
         root: root.to_string(), library: None, files,
     }).unwrap();
-    reuse::Checked::uncached(checked)
+    crate::check::Checked::uncached(checked)
 }
-fn compiled(text: &str) -> reuse::Checked {
+fn compiled(text: &str) -> crate::check::Checked {
     compiled_files("inline.lkj", vec![source::SourceInput {
         path: "inline.lkj".to_string(), text: text.to_string(),
     }])
@@ -30,8 +30,8 @@ fn index(program: &ir::Program, name: &str) -> usize {
     }
     panic!("missing test entry")
 }
-fn admitted(program: ir::Program) -> Result<reuse::Checked, Vec<crate::diagnostic::Diagnostic>> {
-    check::check_all(program).map(|checked: ir::CheckedProgram| reuse::Checked::uncached(checked))
+fn admitted(program: ir::Program) -> Result<crate::check::Checked, Vec<crate::diagnostic::Diagnostic>> {
+    check::check_all(program).map(|checked: crate::check::CheckedProgram| crate::check::Checked::uncached(checked))
 }
 fn value(program: &ir::Program) -> i64 {
     let arguments: Vec<u64> = Vec::new();
@@ -45,7 +45,7 @@ fn value(program: &ir::Program) -> i64 {
     }
 }
 fn native_result(
-    world: &mut World, checked: &reuse::Checked, runtime: &runtime::Runtime,
+    world: &mut World, checked: &crate::check::Checked, runtime: &runtime::Runtime,
 ) -> (u8, Vec<u8>) {
     let grants: Vec<ir::EntryGrant> = Vec::new();
     let image = native::encode_granted(
@@ -73,7 +73,7 @@ fn native_result(
     }
     (status, raw)
 }
-fn native_value(world: &mut World, checked: &reuse::Checked, runtime: &runtime::Runtime) -> i64 {
+fn native_value(world: &mut World, checked: &crate::check::Checked, runtime: &runtime::Runtime) -> i64 {
     let (status, bytes) = native_result(world, checked, runtime);
     assert_eq!(status, 0u8);
     assert_eq!(bytes.len(), 8usize);
@@ -81,16 +81,16 @@ fn native_value(world: &mut World, checked: &reuse::Checked, runtime: &runtime::
     for index in 0..8usize { value |= (bytes[index] as u64) << (index * 8); }
     value as i64
 }
-fn equivalent(world: &mut World, selected: &reuse::Selection, runtime: &runtime::Runtime) -> bool {
+fn equivalent(world: &mut World, selected: &crate::check::Selection, runtime: &runtime::Runtime) -> bool {
     value(selected.original().program()) == native_value(world, selected.native(), runtime)
 }
-fn transformed(text: &str, limit: usize) -> reuse::Selection {
+fn transformed(text: &str, limit: usize) -> crate::check::Selection {
     let original = compiled(text);
     let before = ir_text::write(original.program());
     let rewrite = optimizer::inline(original.program(), limit);
     assert!(rewrite.calls > 0);
     assert_eq!(ir_text::write(original.program()), before);
-    reuse::Selection::after_check(original, admitted(rewrite.program.unwrap()))
+    crate::check::Selection::after_check(original, admitted(rewrite.program.unwrap()))
 }
 
 fn scalar_branches_and_helper_chains(world: &mut World, runtime: &runtime::Runtime) {
@@ -184,7 +184,7 @@ fn rejected_candidate_preserves_entire_original(world: &mut World, runtime: &run
     let mut candidate = optimizer::inline(original.program(), 64).program.unwrap();
     let first = index(&candidate, "first");
     candidate.functions[first].body[0].op = ir::Op::Return { src: !0usize };
-    let selected = reuse::Selection::after_check(original, admitted(candidate));
+    let selected = crate::check::Selection::after_check(original, admitted(candidate));
     assert!(selected.rejected());
     assert!(!selected.optimized());
     assert_eq!(ir_text::write(selected.native().program()), before);
@@ -217,7 +217,7 @@ fn warm_invalid_candidate_cannot_replay_an_old_proof() {
     let result = check::check_all_cached(prepared, &mut loaded);
     assert!(result.is_err());
     assert!(loaded.misses > 0);
-    let selected = reuse::Selection::after_check(original, result);
+    let selected = crate::check::Selection::after_check(original, result);
     assert!(selected.rejected());
     assert_eq!(selected.native().keys().unwrap().program(), original_identity);
 }
@@ -238,7 +238,7 @@ fn model_is_the_original_even_when_a_candidate_is_safe_but_wrong(
         let instruction = &mut changed.functions[entry].body[offset];
         if let ir::Op::Int { value, .. } = &mut instruction.op { *value = 43; }
     }
-    let selected = reuse::Selection::after_check(original, admitted(changed));
+    let selected = crate::check::Selection::after_check(original, admitted(changed));
     assert!(selected.optimized());
     assert_eq!(value(selected.original().program()), 42i64);
     assert_eq!(native_value(world, selected.native(), runtime), 43i64);
@@ -265,7 +265,7 @@ fn copied_traps_keep_exact_file_and_line(world: &mut World, runtime: &runtime::R
     let rewritten = optimizer::inline(original.program(), 64).program.unwrap();
     let text = ir_text::write(&rewritten);
     assert_eq!(ir_text::read(&text).unwrap(), rewritten);
-    let selected = reuse::Selection::after_check(original, admitted(rewritten));
+    let selected = crate::check::Selection::after_check(original, admitted(rewritten));
     assert!(selected.optimized());
     let (status, raw) = native_result(world, selected.native(), runtime);
     assert_eq!(status, 1u8);
@@ -300,7 +300,7 @@ fn copied_trap_messages_keep_exact_codes(world: &mut World, runtime: &runtime::R
     assert_eq!(format!("{}\n", crate::runtime_diagnostics::decode("optimizer.lkj", original.program(), runtime, &raw).unwrap().1), expected);
     let rewrite = optimizer::inline(original.program(), 64);
     assert!(rewrite.calls > 0);
-    let selected = reuse::Selection::after_check(original, admitted(rewrite.program.unwrap()));
+    let selected = crate::check::Selection::after_check(original, admitted(rewrite.program.unwrap()));
     assert!(selected.optimized());
     // The copied alpha trap now occurs in probe, ahead of the original zeta.
     assert!(selected.native().program().functions[entry].body.iter().any(

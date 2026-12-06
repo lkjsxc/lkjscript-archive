@@ -1,7 +1,8 @@
 //! Authority is declared by entry parameters; this query never manufactures it.
 //! Effects are a conservative traversal of checked-IR control flow, direct calls,
 //! custom destructors and owning structural cleanup. No source/library scan.
-use crate::ir::{CheckedProgram, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
+use crate::check::CheckedProgram;
+use crate::ir::{Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
 
 #[derive(Clone)]
 pub struct Requirement {

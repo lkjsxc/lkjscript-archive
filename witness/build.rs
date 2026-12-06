@@ -4,13 +4,14 @@
 use std::env;
 use std::fs;
 use std::io;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-// Rebind one source-library helper while preserving embedded source and comments.
-// Rust's std::io has no capability Directory; the witness bridge supplies it.
-fn bind_directory_identity(text: &str) -> String {
+// Adapt lkjscript-only tokens in the Rust copy while preserving literals and comments.
+fn adapt_source_tokens(text: &str) -> String {
     let bytes = text.as_bytes();
-    let needle = b"std::io::directory_identity";
+    let directory_identity = b"std::io::directory_identity";
+    let empty_authority = b"#[authority()]";
     let mut out = Vec::new();
     let mut at = 0usize;
     while at < bytes.len() {
@@ -61,13 +62,20 @@ fn bind_directory_identity(text: &str) -> String {
                 }
                 if end < bytes.len() && bytes[end] == b'\'' { at = end + 1; }
                 else { at += 1; } // Lifetime, not a character literal.
-            } else if bytes[at..].starts_with(needle)
+            } else if bytes[at..].starts_with(empty_authority) {
+                // The native checker enforces this declaration on the original source.
+                out.resize(out.len() + empty_authority.len(), b' ');
+                at += empty_authority.len();
+                continue;
+            } else if bytes[at..].starts_with(directory_identity)
                 && (at == 0 || !(bytes[at - 1].is_ascii_alphanumeric()
                     || matches!(bytes[at - 1], b'_' | b':' | b'#')))
-                && (at + needle.len() == bytes.len()
-                    || !(bytes[at + needle.len()].is_ascii_alphanumeric() || bytes[at + needle.len()] == b'_')) {
+                && (at + directory_identity.len() == bytes.len()
+                    || !(bytes[at + directory_identity.len()].is_ascii_alphanumeric()
+                        || bytes[at + directory_identity.len()] == b'_')) {
+                // Rust's std::io has no capability Directory.
                 out.extend_from_slice(b"crate::host::directory_identity");
-                at += needle.len();
+                at += directory_identity.len();
                 continue;
             } else {
                 at += 1;
@@ -91,15 +99,14 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if input.ends_with("src/lib.lkj") {
         out = out.replace("pub use std::sha256;", "#[path = \"../library/sha256.lkj\"]\npub mod sha256;");
     }
+    if input.ends_with("src/check.lkj") {
+        out.push_str("\n#[path = \"driver.rs\"]\npub(crate) mod driver;\n");
+    }
     if input.ends_with("src/store.lkj") {
-        out = out.replace("reuse::ProofDomain::new(", "crate::proof_domain(");
         for module in ["budget", "budget_io", "budget_host"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"store/{module}.rs\"]\nmod {module};\n"));
         }
-    }
-    if input.ends_with("src/store/budget_io.lkj") {
-        out = out.replace("reuse::seal_header(", "crate::seal_header(");
     }
     for module in ["budget", "budget_host"] {
         if input.ends_with(format!("src/store/{module}.lkj")) {
@@ -143,6 +150,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
         }
     }
     if input.ends_with("src/driver.lkj") {
+        out.push_str("\nuse crate::host::{Child, Clock, Directory, File, Listener, Process, World};\n");
         for module in ["structure", "units", "help"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"driver/{module}.rs\"]\nmod {module};\n"));
@@ -168,29 +176,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if structural || input.ends_with("src/semantic_facts.lkj") {
         out = out.replace("std::str::trim_ascii(", "crate::trim_source_ascii(");
     }
-    // The witness splits one source crate into a Rust library and binary.
-    // Expose only the crate-local declarations used across that artificial boundary.
-    for (file, item) in [
-        ("src/elaborate.lkj", "fn lower_unit_definitions("),
-        ("src/elaborate/semantic.lkj", "fn function_origin("),
-        ("src/authority.lkj", "fn manifest_program("),
-        ("src/child_image.lkj", "fn manifest_program("),
-        ("src/check.lkj", "mod refactor_equivalence;"),
-        ("src/check/units.lkj", "fn review_layouts("),
-        ("src/names.lkj", "fn split_origin("),
-        ("src/names.lkj", "fn without_origin("),
-        ("src/names.lkj", "fn binding_family("),
-        ("src/generics.lkj", "mod const_arguments;"),
-        ("src/generics/const_arguments.lkj", "fn declared("),
-    ] {
-        if input.ends_with(file) {
-            out = out.replace(&format!("\npub(crate) {item}"), &format!("\npub {item}"));
-        }
-    }
-    if input.ends_with("src/check/units.lkj") {
-        out = out.replace("\n    pub(crate) fn operations(", "\n    pub fn operations(");
-    }
-    bind_directory_identity(&out)
+    adapt_source_tokens(&out)
 }
 
 fn mirror(source: &Path, destination: &Path, rust_modules: bool) -> io::Result<()> {
@@ -200,7 +186,12 @@ fn mirror(source: &Path, destination: &Path, rust_modules: bool) -> io::Result<(
     for entry in entries {
         let input = entry.path();
         let output = destination.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            // The native roots mount the original driver inside the checker.
+            // The Rust bridge compiles the original paths directly.
+            symlink(fs::read_link(&input)?, &output)?;
+        } else if kind.is_dir() {
             mirror(&input, &output, rust_modules)?;
         } else {
             fs::copy(&input, &output)?;
@@ -222,7 +213,7 @@ fn main() -> io::Result<()> {
         mirror(&root.join(name), &source.join(name), name == "src")?;
     }
     for (file, module) in [("lib.rs", "language"), ("embedded.rs", "embedded"),
-        ("meaning.rs", "meaning"), ("semantic_store.rs", "semantic_store"), ("semantic_query.rs", "semantic_query"), ("units.rs", "units"),
+        ("semantic_store.rs", "semantic_store"), ("semantic_query.rs", "semantic_query"), ("units.rs", "units"),
         ("residual.rs", "residual")] {
         let path = source.join("src").join(file);
         fs::write(
@@ -243,19 +234,20 @@ fn main() -> io::Result<()> {
 }
 
 #[test]
-fn directory_binding_preserves_source_literals_and_other_names() {
+fn source_token_adaptation_preserves_literals_and_comments() {
     let text = concat!(
+        "#[authority()]\n",
         "fn call<'a>(root: &'a mut Directory) { std::io::directory_identity(root); }\n",
-        "let quoted = \"std::io::directory_identity(root)\";\n",
-        "let raw = r###\"std::io::directory_identity(root)\"###;\n",
+        "let quoted = \"std::io::directory_identity(root) #[authority()]\";\n",
+        "let raw = r###\"std::io::directory_identity(root) #[authority()]\"###;\n",
         "let byte_raw = br#\"std::io::directory_identity(root)\"#;\n",
         "let quote = '\\\"'; let unicode = 'λ'; let apostrophe = '\\\'';\n",
-        "// std::io::directory_identity(root)\n",
-        "/* outer /* std::io::directory_identity(root) */ tail */\n",
+        "// std::io::directory_identity(root) #[authority()]\n",
+        "/* outer /* std::io::directory_identity(root) #[authority()] */ tail */\n",
         "other::std::io::directory_identity(root); std::io::directory_identity_extra(root);\n",
         "fn again() { std::io::directory_identity(root); }\n",
     );
-    let expected = text
+    let expected = text.replacen("#[authority()]", "              ", 1)
         .replace("{ std::io::directory_identity(root); }", "{ crate::host::directory_identity(root); }");
-    assert_eq!(bind_directory_identity(text), expected);
+    assert_eq!(adapt_source_tokens(text), expected);
 }

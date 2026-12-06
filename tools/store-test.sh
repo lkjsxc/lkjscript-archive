@@ -76,7 +76,8 @@ same_build cold
 (( $(field "$test_directory/cold.log" store_writes) > 0 )) || fail "cold store wrote no entries"
 same_build warm
 (( $(field "$test_directory/warm.log" store_hits) > 0 )) || fail "warm store reused no entries"
-(( $(field "$test_directory/warm.log" checked_reused) > 0 )) || fail "warm bodies were not reused"
+(( $(field "$test_directory/warm.log" checked_reused) == 0 )) || fail "untrusted body record was reused"
+(( $(field "$test_directory/warm.log" checked_rechecked) > 0 )) || fail "warm bodies were not rechecked"
 (( $(field "$test_directory/warm.log" parse_files_parsed) == 0 )) || fail "unchanged authored files were parsed again"
 (( $(field "$test_directory/warm.log" parse_files_reused) > 0 )) || fail "authored file parsing was not reused"
 (( $(field "$test_directory/warm.log" emitted_reused) > 0 )) || fail "warm native functions were not reused"
@@ -84,8 +85,10 @@ cached_build image-warm
 cmp "$test_directory/expected" "$test_directory/result"
 (( $(field "$test_directory/image-warm.log" build_reused) > 0 )) || fail "warm complete image was not reused"
 cp -a "$store" "$test_directory/snapshot"
-mapfile -t original_entries < <(find "$store" -maxdepth 1 -type f \( -name 'check-*' -o -name 'native-*' \) -print)
-(( ${#original_entries[@]} >= 2 )) || fail "need two independently authenticated entries"
+front_entry=$(find "$store" -maxdepth 1 -type f -name 'front-*' -print -quit)
+native_entry=$(find "$store" -maxdepth 1 -type f -name 'native-*' -print -quit)
+[[ -n "$front_entry" && -n "$native_entry" ]] || fail "need independently authenticated frontend and native entries"
+[[ -z $(find "$store" -maxdepth 1 -name 'check-*' -print -quit) ]] || fail "build published a body admission record"
 
 restore
 while IFS= read -r entry; do printf 'forged image\n' > "$entry"; done < <(entries)
@@ -120,16 +123,16 @@ for attack in truncated corrupted forged stale-root truncated-payload hostile-le
 done
 
 restore
-cp "${original_entries[0]}" "$test_directory/swap"
-cp "${original_entries[1]}" "${original_entries[0]}"
-cp "$test_directory/swap" "${original_entries[1]}"
+cp "$front_entry" "$test_directory/swap"
+cp "$native_entry" "$front_entry"
+cp "$test_directory/swap" "$native_entry"
 same_build swapped
 rejected swapped
 
 # A hostile store writer cannot overwrite a separately granted signing key.
 restore
-rm "${original_entries[0]}"
-ln -s "$(realpath "$key")" "${original_entries[0]}"
+rm "$front_entry"
+ln -s "$(realpath "$key")" "$front_entry"
 same_build symlink
 cmp "$key" "$test_directory/key-copy"
 
@@ -588,7 +591,7 @@ for pass in first repeated; do
     (( $(field "$test_directory/resource-$pass.log" test_reused) == 0 )) ||
         fail "transient resource failure was reused"
     if [[ "$pass" == repeated ]]; then
-        (( $(field "$test_directory/resource-$pass.log" checked_reused) > 0 )) ||
+        (( $(field "$test_directory/resource-$pass.log" store_hits) > 0 )) ||
             fail "descriptor refusal disabled the store"
     fi
 done
@@ -601,7 +604,7 @@ grep -q '"checkStatus":0,"status":0,"stdoutHex":"34320a"' "$test_directory/resou
     fail "resource failure became a reusable observation"
 
 # An explicit raw runtime can inspect kernel allocation outcomes. Its code and
-# checked bodies remain reusable, but its executions are not closed observations.
+# body checking remains independent, but its executions are not closed observations.
 for pass in cold warm; do
     "$compiler" batch "$test_directory/resource-batch" --engines native,interpreter --roundtrip \
         --runtime-source library/runtime.lkj --store "$store" --store-key "$key" --stats \
@@ -611,8 +614,10 @@ for pass in cold warm; do
     (( $(field "$test_directory/runtime-$pass.log" test_reused) == 0 )) ||
         fail "explicit runtime execution was reused"
 done
-(( $(field "$test_directory/runtime-warm.log" checked_reused) > 0 )) ||
-    fail "explicit runtime disabled independent body reuse"
+(( $(field "$test_directory/runtime-warm.log" checked_reused) == 0 )) ||
+    fail "explicit runtime reused untrusted admission"
+(( $(field "$test_directory/runtime-warm.log" checked_rechecked) > 0 )) ||
+    fail "explicit runtime did not recheck bodies"
 
 # Whole-image identity includes exact runtime-source bytes, even a harmless edit.
 cp library/runtime.lkj "$test_directory/runtime.lkj"

@@ -254,7 +254,11 @@ fn opaque_candidates(name: &str, program: &ast::Program) -> Vec<usize> {
         if implementation_files.contains(&function.span.file) { continue; }
         let ordinary = match program.function_owner(ast::FunctionId { index }) {
             ast::FunctionOwner::Free => true,
-            ast::FunctionOwner::Implementation(owner) => program.impls[owner.index].generics.iter().all(|parameter| parameter.lifetime),
+            // Derived implementations use declaration spans rather than authored
+            // function-body spans. Retain the derive declaration as a template;
+            // the consumer independently lowers its generated methods.
+            ast::FunctionOwner::Implementation(owner) => program.impls[owner.index].authored.is_some()
+                && program.impls[owner.index].generics.iter().all(|parameter| parameter.lifetime),
             _ => false,
         };
         if !ordinary || function.generics.iter().any(|parameter| !parameter.lifetime) { continue; }
@@ -298,7 +302,7 @@ pub fn project(name: &str, program: &ast::Program, inputs: &[(String, Vec<u8>)],
         let text = text_by_path.get(path).ok_or_else(|| error("missing defining unit source"))?;
         if block.span.end > text.len() || block.span.start >= block.span.end
             || text.as_bytes()[block.span.start] != b'{' || text.as_bytes()[block.span.end - 1usize] != b'}' {
-            return Err(error("function projection does not enclose an authored body"));
+            return Err(error(&format!("function projection does not enclose an authored body: {} at {}:{}:{}", function.name, path, block.span.line, block.span.column)));
         }
         bodies.get_mut(path).unwrap().push((block.span.start, block.span.end, index));
     }
@@ -480,6 +484,13 @@ fn number(value: &str) -> Option<usize> {
 fn function_identity(program: &ast::Program, index: usize) -> String {
     crate::elaborate::semantic::function_origin(program, index)
 }
+// Family keys carry the canonical resolved owner in their encoded origin.
+// Arena ordinals are local to a compilation and cannot serve as unit linkage.
+fn unit_binding_family(key: &str) -> String {
+    let Some(at) = key.find("$origin_") else { return key.to_string(); };
+    let Some(number) = key[..at].rfind(':') else { return key.to_string(); };
+    format!("{}{}", &key[..number + 1usize], &key[at..])
+}
 fn function_name(source: &ast::Program, program: &ir::Program, raw: &str, free: &BTreeMap<String, usize>) -> String {
     if raw.starts_with("$trait-authority:") {
         let adapter = &raw[17usize..];
@@ -514,15 +525,18 @@ fn function_name(source: &ast::Program, program: &ir::Program, raw: &str, free: 
     let suffix = &raw[end..];
     if !suffix.ends_with('>') { return raw.to_string(); }
     result.push('<');
-    let mut first = true;
+    let mut bindings: Vec<String> = Vec::new();
     for pair in suffix[1usize..suffix.len() - 1usize].split(';') {
         if pair.is_empty() { continue; }
         let Some(at) = pair.find("=t") else { return raw.to_string(); };
         let Some(ty) = number(&pair[at + 2usize..]) else { return raw.to_string(); };
         if ty >= program.types.len() { return raw.to_string(); }
-        if !first { result.push(','); } first = false;
-        result.push_str(&names::binding_family(&pair[..at])); result.push('=');
-        result.push_str(&semantic::ir_identity_type_name(program, ty));
+        bindings.push(format!("{}={}", unit_binding_family(&pair[..at]), semantic::ir_identity_type_name(program, ty)));
+    }
+    bindings.sort();
+    for (index, binding) in bindings.iter().enumerate() {
+        if index != 0usize { result.push(','); }
+        result.push_str(binding);
     }
     result.push('>');
     result

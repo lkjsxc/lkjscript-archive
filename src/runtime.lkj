@@ -1,7 +1,8 @@
 //! Checked source runtime over real addresses and a sealed kernel-memory interface.
 //! The seal belongs to this explicit input; ordinary application names confer no authority.
 use crate::diagnostic::{Diagnostic, Span};
-use crate::ir::{self, CheckedProgram, Op, TypeKind};
+use crate::check::CheckedProgram;
+use crate::ir::{self, Op, TypeKind};
 use std::collections::BTreeMap;
 
 /// Free-list heads, followed by the region cursor, remaining bytes and growth hint.

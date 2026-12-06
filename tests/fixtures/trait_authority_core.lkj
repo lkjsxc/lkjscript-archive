@@ -92,7 +92,7 @@ fn encoded(program: &ir::Program, out: &mut Stdout) {
 }
 fn callable(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>) -> ir::Program {
     let mut program = base();
-    let payload = add_type(&mut program, "Payload", TypeKind::Struct {
+    let payload = add_type(&mut program, "Payload", TypeKind::Struct { must_consume: false,
         fields: vec![ir::Field { name: "value".to_string(), ty: ir::I64 }], copy: true,
     });
     let receiver = add_type(&mut program, "PayloadRef", TypeKind::Ref { inner: payload, mutable: false });
@@ -242,7 +242,7 @@ fn payload_program(nested: bool, owned: bool, allowed: Vec<String>, custom: Vec<
         });
         add_type(&mut program, "InnerBox", TypeKind::Box { inner: interface })
     } else { add_type(&mut program, "File", TypeKind::File) };
-    let payload = add_type(&mut program, "Payload", TypeKind::Struct {
+    let payload = add_type(&mut program, "Payload", TypeKind::Struct { must_consume: false,
         fields: vec![ir::Field { name: "number".to_string(), ty: ir::I64 },
             ir::Field { name: "resource".to_string(), ty: resource }], copy: false,
     });
@@ -360,7 +360,7 @@ fn unit_controls(out: &mut Stdout) {
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let produced = unit.interface();
     let envelope = produced.seal(&producer, &secret);
-    let interface = Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    let interface = produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &envelope).unwrap();
     assert_eq!(interface.encode(), produced.encode());
     let mut corrupt = envelope.clone();
@@ -370,9 +370,9 @@ fn unit_controls(out: &mut Stdout) {
         if &corrupt[index..index + needle.len()] == needle { at = Some(index); }
     }
     corrupt[at.unwrap()] ^= 1u8;
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &corrupt).is_none());
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &produced.encode()).is_none());
     let mut candidate = interface.program().clone(); add_consumer(&mut candidate);
     let admitted = units::check_unit("app", "app-input", candidate.clone(), &[imports(&interface)]).unwrap();

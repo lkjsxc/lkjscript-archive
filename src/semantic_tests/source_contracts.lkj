@@ -3,7 +3,7 @@ use crate::ast::Diagnostic;
 use crate::ir;
 use crate::{embedded, frontend, source};
 
-fn compile(root: &str, files: &[(String, Vec<u8>)]) -> Result<ir::CheckedProgram, Diagnostic> {
+fn compile(root: &str, files: &[(String, Vec<u8>)]) -> Result<crate::check::CheckedProgram, Diagnostic> {
     let parsed = source::load(root, Some("$std/lib.lkj"), &mut |path: &str| -> Result<
         Option<Vec<u8>>,
         String,

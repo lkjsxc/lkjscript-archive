@@ -162,7 +162,7 @@ fn unit_controls() {
     assert!(ir::same_spec_clauses(&exported.program().functions[0].ensures, &whole.functions[0].ensures));
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let envelope = exported.seal(&producer, &secret);
-    let interface = Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &envelope).unwrap();
+    let interface = exported.authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &envelope).unwrap();
     let mut candidate = interface.program().clone(); candidate.functions.push(whole.functions[1].clone());
     assert!(units::check_unit("app", "app-input", candidate.clone(), &[imports(&interface)]).is_ok());
     for variant in 0usize..4usize {
@@ -190,7 +190,7 @@ fn unit_controls() {
     let payload = exported.encode();
     let key = Interface::store_key(exported.name(), exported.input_identity(), exported.dependencies());
     let honest = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &payload);
-    assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &honest).is_some());
+    assert!(exported.authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &honest).is_some());
     let needle = [5u8, 2u8, 62u8, 61u8, 0u8, 1u8];
     let mut at = None;
     for index in 0usize..payload.len() - needle.len() + 1usize {
@@ -202,11 +202,11 @@ fn unit_controls() {
         if variant == 0 { malformed[at + 2usize] = 60; malformed[at + 3usize] = 60; }
         else { malformed[at + 5usize] = 2; }
         let signed = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &malformed);
-        assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &signed).is_none());
+        assert!(exported.authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &signed).is_none());
     }
     let mut corrupt = envelope.clone();
     let at = corrupt.len() - 1usize; corrupt[at] ^= 1u8;
-    assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &corrupt).is_none());
+    assert!(exported.authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &corrupt).is_none());
 }
 
 fn length_original() -> ir::Program {
@@ -284,7 +284,7 @@ fn length_malformed_controls() {
             }
             5 => {
                 program.types.push(ir::Type { name: "Pair".to_string(),
-                    kind: ir::TypeKind::Struct { fields: vec![
+                    kind: ir::TypeKind::Struct { must_consume: false, fields: vec![
                         ir::Field { name: "a".to_string(), ty: ir::U64 },
                         ir::Field { name: "b".to_string(), ty: ir::U64 }], copy: true } });
                 program.functions[0].locals[0].ty = 10;
@@ -400,7 +400,7 @@ fn owned_length_original(text: bool) -> ir::Program {
     let owned = if text {
         let name = types.len();
         types.push(ir::Type { name: "$std::string::String".to_string(),
-            kind: ir::TypeKind::Struct { copy: false,
+            kind: ir::TypeKind::Struct { must_consume: false, copy: false,
                 fields: vec![ir::Field { name: "bytes".to_string(), ty: vector }] } });
         name
     } else { vector };
@@ -497,7 +497,7 @@ fn length_unit_controls() {
     let payload = exported.encode();
     let key = Interface::store_key(exported.name(), exported.input_identity(), exported.dependencies());
     let signed = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &payload);
-    let restored = Interface::authenticate(&producer, &secret, "length-provider", "input",
+    let restored = exported.authenticate(&producer, &secret, "length-provider", "input",
         exported.dependencies(), &signed).unwrap();
     assert_eq!(restored.identity(), exported.identity());
     let mut candidate = restored.program().clone();
@@ -532,7 +532,7 @@ fn length_unit_controls() {
         else if variant == 1 { malformed[at + 1usize] = 99; }
         else { malformed[at + 2usize] = 1; }
         let signed = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &malformed);
-        assert!(Interface::authenticate(&producer, &secret, "length-provider", "input",
+        assert!(exported.authenticate(&producer, &secret, "length-provider", "input",
             exported.dependencies(), &signed).is_none());
     }
     let mut body_edit = provider.clone();
@@ -548,7 +548,7 @@ fn dyn_control() -> ir::Program {
     let mut program = original();
     let payload = program.types.len();
     program.types.push(ir::Type { name: "Payload".to_string(),
-        kind: ir::TypeKind::Struct { fields: Vec::new(), copy: true } });
+        kind: ir::TypeKind::Struct { must_consume: false, fields: Vec::new(), copy: true } });
     let receiver = program.types.len();
     program.types.push(ir::Type { name: "PayloadRef".to_string(),
         kind: ir::TypeKind::Ref { inner: payload, mutable: false } });
@@ -613,7 +613,7 @@ fn dyn_interface_identity() {
     let exported = checked.interface();
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let envelope = exported.seal(&producer, &secret);
-    let restored = Interface::authenticate(&producer, &secret, "dyn-provider", "input",
+    let restored = exported.authenticate(&producer, &secret, "dyn-provider", "input",
         exported.dependencies(), &envelope).unwrap();
     let candidate = restored.program().clone();
     assert!(units::check_unit("dyn-app", "input", candidate.clone(), &[imports(&restored)]).is_ok());
@@ -719,7 +719,7 @@ fn arithmetic_controls() {
     assert!(exported.identity() != modified.interface().identity());
     let producer = [13u8; 32]; let secret = [19u8; 32];
     let envelope = exported.seal(&producer, &secret);
-    let restored = Interface::authenticate(&producer, &secret, "arithmetic", "input",
+    let restored = exported.authenticate(&producer, &secret, "arithmetic", "input",
         exported.dependencies(), &envelope).unwrap();
     assert_eq!(restored.identity(), exported.identity());
     // Preserve independent type, topology and nested-operator refusals across

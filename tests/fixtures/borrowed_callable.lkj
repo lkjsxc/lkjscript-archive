@@ -199,7 +199,7 @@ fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
     let clock = program.types.len() - 1usize;
     program.types[clock] = ir::Type { name: "Clock".to_string(), kind: TypeKind::Clock };
     let owner = program.types.len();
-    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct {
+    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct { must_consume: false,
         fields: vec![ir::Field { name: "clock".to_string(), ty: clock }], copy: false,
     } });
     let owner_ref = program.types.len();
@@ -257,7 +257,7 @@ fn import_mapped(interface: &check::units::Interface, candidate: &ir::Program) -
 fn authenticated(interface: &check::units::Interface) -> check::units::Interface {
     let producer = [0x38u8; 32]; let secret = [0x91u8; 32];
     let envelope = interface.seal(&producer, &secret);
-    check::units::Interface::authenticate(&producer, &secret, interface.name(), interface.input_identity(),
+    interface.authenticate(&producer, &secret, interface.name(), interface.input_identity(),
         interface.dependencies(), &envelope).unwrap()
 }
 fn effects_and_units(out: &mut Stdout) -> usize {

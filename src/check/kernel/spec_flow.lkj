@@ -78,7 +78,7 @@ impl State {
 // Only these producers may identify a fresh scalar value. Any other
 // writer excludes its destination; all syntactic writers count, including
 // unreachable ones. Bool slots use the same restrictions for witnesses.
-fn writer(function: &Function, eligible: &mut [bool], written: &mut [bool], dst: usize, supported: bool) {
+pub(super) fn writer(function: &Function, eligible: &mut [bool], written: &mut [bool], dst: usize, supported: bool) {
     if dst < function.params || written[dst] || !supported { eligible[dst] = false; }
     written[dst] = true;
 }
@@ -216,12 +216,12 @@ fn transfer(state: &mut State, function: &Function, eligible: &[bool], op: &Op) 
 }
 
 #[derive(Clone, Copy)]
-enum Edge { Next, Branch(usize), Jump(usize), Reset(usize), Stop }
+pub(super) enum Edge { Next, Branch(usize), Jump(usize), Reset(usize), Stop }
 struct Frame { head: usize, is_loop: bool, alternative: Option<usize>, breaks: Vec<usize> }
 
 // Structured targets come only from independently admitted markers. The
 // checker, not the interpreter or frontend, owns this control-flow map.
-fn edges(function: &Function) -> Vec<Edge> {
+pub(super) fn edges(function: &Function) -> Vec<Edge> {
     let mut edges = vec![Edge::Next; function.body.len()];
     let mut stack: Vec<Frame> = Vec::new();
     for (site, instruction) in function.body.iter().enumerate() {

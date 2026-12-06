@@ -19,7 +19,7 @@ pub use std::sha256;
 pub fn main(mut world: World) { match cases::run() { Ok(()) => { let mut output = world.stdout(); output.write(b"ok module projection: loader provenance, strict declaration/path checks and scoped replay\n"); }, Err(error) => { let mut output = world.stdout(); output.write(format!("{error}\n").as_bytes()); panic!("module projection cases failed") } } }
 mod cases {
     use super::*;
-    struct Snapshot { catalog: semantic::Catalog, inputs: Vec<(String, Vec<u8>)>, checked: ir::CheckedProgram }
+    struct Snapshot { catalog: semantic::Catalog, inputs: Vec<(String, Vec<u8>)>, checked: crate::check::CheckedProgram }
     fn file(path: &str, text: &str) -> (String, Vec<u8>) { (path.to_string(), text.as_bytes().to_vec()) }
     fn snapshot(root: &str, library: Option<&str>, inputs: Vec<(String, Vec<u8>)>) -> Result<Snapshot, String> {
         let parsed = source::load(root, library, &mut |path: &str| -> Result<Option<Vec<u8>>, String> {

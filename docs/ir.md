@@ -3,6 +3,8 @@
 The lkjscript IR is an explicit, monomorphic program of types, functions, local
 slots, places and structured instructions. Producers may construct arbitrary IR.
 Only the checker can produce the `CheckedProgram` or `CheckedUnit` accepted by a backend.
+Source `E_PRIVACY` enforces field access in source programs, and the independent
+checker mints the wrapper that supplies IR admission authority.
 [Authenticated units](units.md) independently verify imported interface contracts;
 a unit never fabricates a whole-program admission.
 Parsing text, producing transformed IR and loading store bytes grant no authority.
@@ -324,6 +326,47 @@ that argument predicate when the particular call is reached; it does not remove
 either runtime guard, prove other clauses, or establish termination. Runtime
 check elision needs a separately hardened admission authority.
 
+A separate guard-refinement analysis proves a lower bound on the length of
+one live immutable slice descriptor. It accepts only an immutable local of
+shared reference to an immutable slice, with no descriptor storage address
+taken, and either a parameter or one supported descriptor initialization
+(shared slice borrow, exact shared reborrow, whole-local copy/transfer).
+Unsupported producers, mutable storage, repeated writers, changed extents,
+and their dependent descriptor producers are excluded. A copy/transfer into
+a new local does not inherit the old descriptor's bound.
+
+Only independently admitted `VecLen` of an exact shared dereference borrow
+or whole-local copy of that descriptor establishes an observed length.
+The observation and the unsigned literals can pass through nonmoving whole
+scalar copies and assignments; comparison witnesses can pass through boolean
+copies. True `len >= K`, false `len < K`, true `K <= len`, and false
+`K > len` establish a minimum K. No arithmetic, signed or negative-encoded
+unsigned literal, dynamic index, strict-bound increment, or arbitrary
+call result supplies length evidence. The index must be a nonnegative
+encoded canonical `usize` literal, possibly copied, and the admitted
+nonmoving Read or shared Borrow place must be exactly descriptor, deref,
+index. The proof tests `k < minimum` directly, never increments k or K.
+An empty minimum or maximum unsigned index cannot yield a proof.
+
+Moving/consuming/dropping a descriptor (including conditional drop),
+reassigning it, taking an exclusive loan, and forming a subview discard
+affected evidence; loans to descriptor storage disqualify its origin even
+when created earlier. Checked ownership and loan admission establish the
+remaining shared descriptor's validity. Mutable vectors, subviews, projected
+descriptors, pointer/length pairs and nested index projections are not
+assumed to preserve length. At reachable merges retain agreed origins and
+the minimum of all incoming bounds (absent is zero). Loop entry, backedge
+and exiting transfer reset evidence; dead instructions receive no proof.
+The pass is demand-driven and uses sparse forward facts.
+
+The contracts query identifies each such proof by instruction ordinal,
+descriptor slot, projection ordinal, literal index and minimum with
+`scope=checked-index-site rule=guard-refined-slice-index-bound enforcement=runtime`.
+This is an independently re-derived checked-IR proposition, not serialized
+authority or a proof about a different descriptor, future execution, or
+unchecked producer. Native and interpreter bounds checks remain unchanged.
+Any future elision requires Track E admission-authority hardening.
+
 Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
 with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.
 The independently checked descriptor graph cannot observe the erased receiver.
@@ -432,7 +475,7 @@ signaling NaNs. Float-to-integer conversion truncates toward zero, saturates
 outside the destination range and maps NaN to zero. The independent interpreter
 validates these type and value rules.
 
-The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
+The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/kernel/io.lkj`:
 
 | Intrinsics | Contract |
 | --- | --- |
@@ -649,6 +692,45 @@ Enum payload access requires a tag witness that still identifies the same
 storage. Replacing an enum or its witness invalidates that fact. Moves or writes
 to an index used by a witness also invalidate it. Joins retain only common facts.
 Instruction shapes and type indices are validated even on unreachable paths.
+
+### Standalone must-consume structs (D5 prototype)
+
+The text type shape `struct consume` is a non-Copy struct with exactly one
+non-Copy field. It carries an authenticated type flag (binary type tag 47);
+ordinary `struct move` and `struct copy` remain unchanged. No other type
+may refer to this marked type as an owned child, reference, collection element,
+or indirect callable/interface signature. Dyn witnesses cannot erase it.
+Direct function parameters and results can carry it. The checker refuses
+intrinsic operands/results of this type and payload replacement through its
+place. Mutable borrows, mutable slice borrows and mutable range views into a
+marked local are refused at acquisition because a callee holding only the
+projection could replace the attached payload. The checker follows the payload's declared type graph,
+including indirect and recursive edges. It rejects `cell` and `refcell` because
+a shared loan can replace their contents. It also rejects any reachable
+`dyn` type: a witness can hide such storage behind a shared receiver method.
+This restriction applies even when the current witness is cell-free.
+
+Module privacy applies in the source front end. Checked IR currently admits
+an exact payload move in any function holding the token. Enforcing an owner
+unit on that move requires the seal described below.
+
+Normal drop/drop-if of a live marked local requires the sole field to be
+definitely moved. Dropping its live projected field directly is also refused.
+A whole-value move transfers the obligation; a field move is an explicit
+discharge, and a conditionally absent token or already extracted shell may
+be cleaned up. The rule uses existing possible/definite ownership at branch
+joins and normal returns, without hidden continuation state. A join may
+conservatively refuse when existing facts cannot prove extraction on every
+live path. Trap edges are exempt, as with ordinary cleanup. The flag does not
+establish a protocol's behavioral law, trap freedom, liveness or cross-process
+rollback; those require separate evidence. Backends have no new execution
+operation.
+
+The [ownership proof and runner](../formal/check-obligation.sh) replay the
+token-bearing delivery rows and their controls with Lean 4.19.0. Set `LEAN`
+to the executable and run `bash formal/check-obligation.sh` after bootstrap.
+The [provider-law design](../formal/obligation-provider.md) gives the proposed
+authenticated-unit and compensation checks for this specimen.
 
 ## Interior mutation
 

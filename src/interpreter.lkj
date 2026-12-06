@@ -1266,7 +1266,7 @@ impl<H: Host> Interpreter<'_, H> {
                 | TypeKind::F32 | TypeKind::F64 => {}
                 TypeKind::Ref { mutable: false, .. } => {}
                 TypeKind::Array { inner, .. } => pending.push(*inner),
-                TypeKind::Struct { fields, copy: true } => {
+                TypeKind::Struct { fields, copy: true, .. } => {
                     for field in fields {
                         pending.push(field.ty);
                     }

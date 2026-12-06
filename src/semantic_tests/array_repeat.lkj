@@ -1,7 +1,7 @@
 //! Repeat is one atomic IR construction with independent owned element storage.
 use crate::{check, embedded, frontend, interpreter, ir, ir_text, source};
 
-fn checked(text: &str) -> ir::CheckedProgram {
+fn checked(text: &str) -> crate::check::CheckedProgram {
     let parsed = source::load("repeat.lkj", Some("$std/lib.lkj"), &mut |path: &str| {
         Ok(if path == "repeat.lkj" {
             Some(text.as_bytes().to_vec())

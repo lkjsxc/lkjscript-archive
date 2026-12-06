@@ -20,17 +20,17 @@ fn calls(function: &ir::Function) -> Vec<usize> {
     }
     result
 }
-fn selected(program: ir::Program, limit: usize) -> reuse::Selection {
-    let original = reuse::Checked::uncached(check::check_all(program).unwrap());
+fn selected(program: ir::Program, limit: usize) -> crate::check::Selection {
+    let original = crate::check::Checked::uncached(check::check_all(program).unwrap());
     let before = original.program().clone();
     let rewrite = optimizer::inline(original.program(), limit);
     assert!(rewrite.calls > 0);
     assert!(original.program() == &before);
     let result = admitted(rewrite.program.unwrap());
     assert!(result.is_ok());
-    reuse::Selection::after_check(original, result)
+    crate::check::Selection::after_check(original, result)
 }
-fn observed(world: &mut World, selected: &reuse::Selection, runtime: &runtime::Runtime, expected: i64) {
+fn observed(world: &mut World, selected: &crate::check::Selection, runtime: &runtime::Runtime, expected: i64) {
     assert!(selected.optimized());
     assert_eq!(value(selected.original().program()), expected);
     assert_eq!(native_value(world, selected.native(), runtime), expected);
@@ -77,7 +77,7 @@ fn recursive_bodies_and_blocked_wrappers_never_become_eligible(world: &mut World
     let rewrite = optimizer::inline(original.program(), 128usize);
     assert_eq!(rewrite.calls, 0usize);
     assert!(rewrite.program.is_none());
-    let unchanged = reuse::Selection::unchanged(original);
+    let unchanged = crate::check::Selection::unchanged(original);
     assert!(equivalent(world, &unchanged, runtime));
     assert_eq!(value(unchanged.original().program()), 42i64);
 

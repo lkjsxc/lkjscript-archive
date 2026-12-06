@@ -170,33 +170,40 @@ fn identities_track_body_and_shared_contracts() {
 }
 fn cached_verdicts_reuse_only_unchanged_bodies() {
     let original = small();
+    let prepared = reuse::Prepared::new(original.clone());
     let mut cold = records();
-    let first = check::check_all_cached(reuse::Prepared::new(original.clone()), &mut cold).unwrap();
+    let first = check::check_all_cached(prepared, &mut cold).unwrap();
     assert_eq!(first.program(), &original);
     assert_eq!(cold.hits, 0usize);
-    assert_eq!(cold.misses, 2usize);
-    assert_eq!(cold.writes, 2usize);
+    assert_eq!(cold.misses, 0usize);
+    assert_eq!(cold.writes, 0usize);
+    let prepared = reuse::Prepared::new(original.clone());
+    for key in prepared.keys().all() { cold.put("check", key, b"ok"); }
     let mut warm = replay(&cold);
-    let second = check::check_all_cached(reuse::Prepared::new(original.clone()), &mut warm).unwrap();
+    let second = check::check_all_cached(prepared, &mut warm).unwrap();
     assert_eq!(second.program(), first.program());
     assert_eq!(second.keys().unwrap().program(), first.keys().unwrap().program());
-    assert_eq!(warm.hits, 2usize);
+    assert_eq!(warm.hits, 0usize);
     assert_eq!(warm.misses, 0usize);
     assert_eq!(warm.writes, 0usize);
-    let mut changed = original;
-    changed.functions[1].body[0].op = ir::Op::Int { dst: 0, value: 7 };
-    let mut partial = replay(&cold);
-    assert!(check::check_all_cached(reuse::Prepared::new(changed.clone()), &mut partial).is_ok());
-    assert_eq!(partial.hits, 1usize);
-    assert_eq!(partial.misses, 1usize);
-    assert_eq!(partial.writes, 1usize);
-    changed.functions[1].body[1].op = ir::Op::Return { src: 10 };
-    let expected = check::check_all(changed.clone()).err().unwrap();
-    let mut attacked = replay(&cold);
-    let actual = check::check_all_cached(reuse::Prepared::new(changed), &mut attacked).err().unwrap();
-    assert_eq!(actual, expected);
-    assert_eq!(attacked.hits, 1usize);
-    assert_eq!(attacked.misses, 1usize);
+    // Both a changed, out-of-range return and a live but uninitialized
+    // return have structurally valid shared graphs. Preseed every EXACT key.
+    for variant in 0usize..2usize {
+        let mut changed = original.clone();
+        if variant == 0usize { changed.functions[1].body[1].op = ir::Op::Return { src: 10 }; }
+        else { changed.functions[1].body.remove(0usize); }
+        let expected = check::check_all(changed.clone()).err().unwrap();
+        let prepared = reuse::Prepared::new(changed.clone());
+        let mut seeded = records();
+        for key in prepared.keys().all() { seeded.put("check", key, b"ok"); }
+        let mut loaded = replay(&seeded);
+        assert_eq!(check::check_all_cached(prepared, &mut loaded).err().unwrap(), expected);
+        assert_eq!(loaded.hits, 0usize);
+        assert_eq!(loaded.misses, 0usize);
+        let prepared = reuse::Prepared::new(changed);
+        assert_eq!(check::recheck_all_cached(first.checked(), prepared, &mut loaded).err().unwrap(), expected);
+        assert_eq!(loaded.hits, 0usize);
+    }
 }
 fn shared_shape_is_checked_before_any_body_reuse() {
     let mut malformed = small();
@@ -236,17 +243,21 @@ fn authenticated_packs_bind_the_graph_and_reuse_changed_bodies() {
     let program = small(); let prepared = reuse::Prepared::new(program.clone());
     let group = prepared.keys().graph().to_string();
     let mut cold = reuse::Records::packed(&producer, &secret, "check", &group);
-    assert!(check::check_all_cached(prepared, &mut cold).is_ok());
+    assert!(check::check_all_cached(reuse::Prepared::new(program.clone()), &mut cold).is_ok());
+    for key in prepared.keys().all() { cold.put("check", key, b"ok"); }
     assert_eq!(cold.writes, 2usize);
     assert!(cold.pending().is_empty());
     let pack = cold.sealed_pack().unwrap();
     let mut warm = reuse::Records::packed(&producer, &secret, "check", &group);
     assert!(warm.load_pack(&pack.bytes));
     assert!(check::check_all_cached(reuse::Prepared::new(program.clone()), &mut warm).is_ok());
-    assert_eq!(warm.hits, 2usize); assert!(warm.sealed_pack().is_none());
+    assert_eq!(warm.hits, 0usize); assert!(warm.sealed_pack().is_none());
+    for key in reuse::Keys::new(&program).all() { assert_eq!(warm.get("check", key).unwrap().as_slice(), b"ok"); }
     let mut changed = program;
     changed.functions[0].body[0].op = ir::Op::Int { dst: 0, value: 9 };
-    assert!(check::check_all_cached(reuse::Prepared::new(changed), &mut warm).is_ok());
+    let prepared = reuse::Prepared::new(changed);
+    warm.put("check", prepared.keys().function(0usize), b"ok");
+    assert!(check::check_all_cached(prepared, &mut warm).is_ok());
     assert_eq!(warm.writes, 1usize); assert!(warm.sealed_pack().is_some());
     let mut wrong = reuse::Records::packed(&producer, &secret, "check", "other graph");
     assert!(!wrong.load_pack(&pack.bytes));
@@ -255,7 +266,8 @@ fn authenticated_packs_bind_the_graph_and_reuse_changed_bodies() {
     let mut verified = reuse::Records::packed(&producer, &secret, "check", &group);
     assert!(verified.load_verified_pack(snapshot(&producer, &secret, "check", &group, &pack.bytes)));
     assert!(check::check_all_cached(reuse::Prepared::new(small()), &mut verified).is_ok());
-    assert_eq!(verified.hits, 2usize);
+    assert_eq!(verified.hits, 0usize);
+    for key in reuse::Keys::new(&small()).all() { assert_eq!(verified.get("check", key).unwrap().as_slice(), b"ok"); }
     let mut wrong = reuse::Records::packed(&producer, &secret, "check", "other graph");
     assert!(!wrong.load_verified_pack(snapshot(&producer, &secret, "check", &group, &pack.bytes)));
     let mut wrong = reuse::Records::packed(&producer, &secret, "native", &group);

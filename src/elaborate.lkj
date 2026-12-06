@@ -576,6 +576,16 @@ fn instantiate_type_headers(
 ) -> Result<()> {
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for s in &source.structs {
+        // Visibility belongs to the declaration, even for an unused generic.
+        if s.attrs.iter().any(|attr| attr.name == "must_consume") {
+            let owner = crate::resolve::module_scope(source, c.names.scope(&s.module));
+            for field in &s.fields {
+                if crate::resolve::region(source, owner, field.public) != Some(owner) {
+                    return Err(err(field.span, "E_OBLIGATION",
+                        &format!("must-consume payload {}.{} must be private to its defining module", s.name, field.name)));
+                }
+            }
+        }
         if s.generics.is_empty() && (all_library || !library_file(source, s.span.file)) {
             let declaration = c
                 .declaration_names
@@ -705,6 +715,14 @@ fn elaborate_definitions(
         }
     }
     c.check_phantom_types()?;
+    if let Some((owner, reason)) = crate::check::invalid_obligation_payload(&c.types) {
+        let field = c.nominal_declaration(owner).and_then(|id| match source.declarations[id].item {
+            a::Item::Struct(index) => source.structs[index].fields.first(),
+            _ => None,
+        });
+        let span = field.map(|field| field.span).unwrap_or(a::Span::default());
+        return Err(err(span, "E_OBLIGATION", reason));
+    }
     let mut refinement = c.closures.checked_functions.clone();
     for function in &c.return_inference {
         refinement.insert(*function);
@@ -878,6 +896,10 @@ impl Compiler<'_> {
 }
 
 impl Compiler<'_> {
+    fn nominal_declaration(&self, ty: usize) -> Option<a::DeclarationId> {
+        let (name, _) = self.applications.get(&ty)?;
+        self.declaration_names.get(name).copied()
+    }
     fn declaration_item(&self, path: &a::Path) -> Option<a::Item> {
         path.declaration
             .and_then(|id| self.source.declarations.get(id))
@@ -937,7 +959,13 @@ impl Compiler<'_> {
         scope: a::ModuleId,
         span: a::Span,
     ) -> Result<()> {
-        let owner = self.names.scope(&definition.module);
+        let owner = crate::resolve::module_scope(self.source, self.names.scope(&definition.module));
+        if owner != crate::resolve::module_scope(self.source, scope)
+            && definition.attrs.iter().any(|attr| attr.name == "must_consume")
+        {
+            return Err(err(span, "E_OBLIGATION",
+                &format!("only the defining module may access must-consume payload {}.{}", definition.name, field.name)));
+        }
         if !crate::resolve::visible(self.source, owner, field.public, scope) {
             return Err(err(
                 span,
@@ -3485,7 +3513,7 @@ impl Builder<'_, '_> {
                 let copy = fields.iter().all(|f| is_copy(&self.compiler.types, f.ty));
                 let ty = self
                     .compiler
-                    .intern(String::new(), ir::TypeKind::Struct { fields, copy });
+                    .intern(String::new(), ir::TypeKind::Struct { must_consume: false, fields, copy });
                 let dst = self.temp(ty);
                 self.emit(
                     ir::Op::Struct {

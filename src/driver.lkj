@@ -718,7 +718,7 @@ fn compile(
     options: &Options,
     stats: &mut Stats,
     memo: &mut Memo,
-) -> Result<reuse::Selection, String> {
+) -> Result<crate::check::Selection, String> {
     let stamps = structure::consistency::capture(world, options)?;
     let result = compile_snapshot(world, options, stats, memo);
     structure::consistency::verify(world, &stamps)?;
@@ -790,7 +790,7 @@ fn ensure_runtime(
 
 pub(crate) fn interpreter_image(
     world: &mut World,
-    checked: &ir::CheckedProgram,
+    checked: &crate::check::CheckedProgram,
     index: usize,
     runtime_source: &Option<String>,
     configuration: ast::BuildConfiguration,
@@ -924,7 +924,7 @@ fn interpret(
     index: usize,
     options: &Options,
     capture: bool,
-    executable_checked: Option<&ir::CheckedProgram>,
+    executable_checked: Option<&crate::check::CheckedProgram>,
 ) -> Outcome {
     let grants = if executable_checked.is_none() && options.grants.is_empty() {
         None
@@ -1083,7 +1083,7 @@ fn invocation_grants(world: &mut World, grants: Vec<ir::EntryGrant>) -> Result<V
 
 fn native_run(
     world: &mut World,
-    checked: &reuse::Selection,
+    checked: &crate::check::Selection,
     runtime: &runtime::Runtime,
     index: usize,
     options: &Options,
@@ -1356,7 +1356,7 @@ fn record(world: &mut World, index: usize, engine: &str, checked: bool, outcome:
     world.stdout().write(text.as_bytes());
 }
 // Captures are fresh private descriptors; only their fixed output is replayed.
-fn captured_observation(checked: &ir::CheckedProgram, entry: usize) -> bool {
+fn captured_observation(checked: &crate::check::CheckedProgram, entry: usize) -> bool {
     let report = match crate::authority::analyze(checked, entry) {
         Ok(report) => report, Err(_) => return false,
     };
@@ -1375,7 +1375,7 @@ fn captured_observation(checked: &ir::CheckedProgram, entry: usize) -> bool {
     true
 }
 
-fn captured_selection(checked: &reuse::Selection, entry: &Option<String>) -> bool {
+fn captured_selection(checked: &crate::check::Selection, entry: &Option<String>) -> bool {
     let original = match checked_entry(checked.original().program(), entry) {
         Ok(selected) => selected, Err(_) => return false,
     };
@@ -1656,9 +1656,9 @@ fn build_child(world: &mut World, options: &Options, stats: &mut Stats, memo: &m
     memo.private_source_digest = Some(sha256::digest(&key));
     let checked = compile(world, options, stats, memo)?;
     let selected = entry(checked.original().program(), &options.entry)?;
-    let manifest = crate::child_image::manifest(checked.original().checked(), selected)?;
+    let manifest = crate::child_image::manifest_program(checked.original().program(), selected)?;
     let mut runtime = None; ensure_runtime(world, options, &mut runtime, memo)?;
-    let native_manifest = crate::child_image::manifest(checked.native().checked(), selected)?;
+    let native_manifest = crate::child_image::manifest_program(checked.native().program(), selected)?;
     if manifest != native_manifest { return Err("E_CHILD_IMAGE optimization changed entry transfer authority".to_string()); }
     let image = backend::prepare_child(checked.native().checked(), runtime.as_ref().unwrap(), selected, &manifest)
         .and_then(|image: crate::native::PreparedImage| image.finish())
@@ -1758,7 +1758,7 @@ struct EntryFragments {
 }
 
 
-fn checked_authority(checked: &ir::CheckedProgram, report: &crate::authority::Report) -> Result<String, String> {
+fn checked_authority(checked: &crate::check::CheckedProgram, report: &crate::authority::Report) -> Result<String, String> {
     let mut output = crate::authority::render(checked, report);
     let closure = crate::meaning::closure_identity(checked, report.entry, true)?;
     output.push_str(&format!("checked-closure-sha256 {}\n", closure.digest));
@@ -2263,6 +2263,7 @@ struct Memo {
     valid_inputs: bool,
     runtime_input: Option<store::Input>,
     checked_reused: usize,
+    checked_rechecked: usize,
     checked_local_reused: usize,
     emitted_reused: usize,
     test_reused: usize,
@@ -2295,7 +2296,7 @@ impl Memo {
             capture_catalog: options.index, catalog_items_only: false, catalog: None, native_sizes: BTreeMap::new(),
             embedded_sources: Vec::new(),
             inputs: Vec::new(), source_inputs: Vec::new(), input_snapshot: BTreeMap::new(), front_reused: 0, front_definitions: 0, front_functions: 0, valid_inputs: true, runtime_input: None,
-            checked_reused: 0, checked_local_reused: 0, emitted_reused: 0, test_reused: 0, test_rerun: 0, build_reused: 0,
+            checked_reused: 0, checked_rechecked: 0, checked_local_reused: 0, emitted_reused: 0, test_reused: 0, test_rerun: 0, build_reused: 0,
             inline_calls: 0, inline_functions: 0, inline_attempts: 0, inline_accepted: 0, inline_rejected: 0,
         }
     }
@@ -2304,6 +2305,7 @@ impl Memo {
         stats.count("front_definitions", self.front_definitions);
         stats.count("front_functions", self.front_functions);
         stats.count("checked_reused", self.checked_reused);
+        stats.count("checked_rechecked", self.checked_rechecked);
         stats.count("checked_local_reused", self.checked_local_reused);
         stats.count("emitted_reused", self.emitted_reused);
         stats.count("test_reused", self.test_reused);
@@ -2481,21 +2483,21 @@ fn request_key(options: &Options) -> String {
     sha256::hex_digest(&out)
 }
 fn select_checked(
-    original: reuse::Checked, options: &Options, stats: &mut Stats, memo: &mut Memo,
-) -> Result<reuse::Selection, String> {
+    original: crate::check::Checked, options: &Options, stats: &mut Stats, memo: &mut Memo,
+) -> Result<crate::check::Selection, String> {
     // Observation-only commands need the original verdict, not a native candidate.
     // Roundtrip corpus checks still exercise both representations and emissions.
     if !options.roundtrip && matches!(options.command.as_str(), "check" | "check-library" | "ir" | "authority" | "residual") {
-        return Ok(reuse::Selection::unchanged(original));
+        return Ok(crate::check::Selection::unchanged(original));
     }
     let limit = options.inline_limit.unwrap_or(optimizer::default_limit());
-    if limit == 0 { return Ok(reuse::Selection::unchanged(original)); }
+    if limit == 0 { return Ok(crate::check::Selection::unchanged(original)); }
     let rewrite = optimizer::inline(original.program(), limit);
     memo.inline_calls += rewrite.calls;
     memo.inline_functions += rewrite.functions;
     stats.mark("inline")?;
     let Some(candidate) = rewrite.program else {
-        return Ok(reuse::Selection::unchanged(original));
+        return Ok(crate::check::Selection::unchanged(original));
     };
     memo.inline_attempts += 1;
     let result = check_reusing_with_prior(candidate, memo, options.roundtrip, Some(original.checked()), stats);
@@ -2507,7 +2509,7 @@ fn select_checked(
             }
         }
     }
-    let selected = reuse::Selection::after_check(original, result);
+    let selected = crate::check::Selection::after_check(original, result);
     if selected.rejected() { memo.inline_rejected += 1; }
     else { memo.inline_accepted += 1; }
     Ok(selected)
@@ -2515,27 +2517,27 @@ fn select_checked(
 
 fn check_reusing(
     program: ir::Program, memo: &mut Memo, verify: bool, stats: &mut Stats,
-) -> Result<reuse::Checked, Vec<ast::Diagnostic>> {
+) -> Result<crate::check::Checked, Vec<ast::Diagnostic>> {
     check_reusing_with_prior(program, memo, verify, None, stats)
 }
 fn check_reusing_with_prior(
     program: ir::Program, memo: &mut Memo, verify: bool,
-    prior: Option<&ir::CheckedProgram>, stats: &mut Stats,
-) -> Result<reuse::Checked, Vec<ast::Diagnostic>> {
-    // The corpus compares both local proof reuse and authenticated records
+    prior: Option<&crate::check::CheckedProgram>, stats: &mut Stats,
+) -> Result<crate::check::Checked, Vec<ast::Diagnostic>> {
+    // The corpus compares local exact-proof reuse and raw-record-independent admission
     // against ordinary checking, including complete located diagnostics/edits.
     let expected: Option<Option<Vec<ast::Diagnostic>>> =
         if verify && (prior.is_some() || memo.store.is_some()) {
             Some(check::check_all(program.clone()).err())
         } else { None };
     let _ = stats.mark("check_verification");
-    let checked = if let Some(store) = memo.store.as_mut() {
-        // A graph pack carries only the current body keys; local proof reuse
-        // remains independently validated by the checker.
+    let local_before = memo.checked_local_reused;
+    let checked = if memo.store.is_some() {
+        // Keys remain useful for downstream data caches. No persistent check
+        // record can authorize admission; do not even load a check pack.
         let prepared = reuse::Prepared::new(program);
         let _ = stats.mark("key_hash");
-        let mut records = store.records("check", prepared.keys().graph(), prepared.keys().all());
-        let _ = stats.mark("store_io");
+        let mut records = reuse::Records::disabled();
         let checked = match prior {
             Some(original) => match check::recheck_all_cached(original, prepared, &mut records) {
                 Ok((checked, count)) => { memo.checked_local_reused += count; Ok(checked) }
@@ -2544,23 +2546,24 @@ fn check_reusing_with_prior(
             None => check::check_all_cached(prepared, &mut records),
         };
         let _ = stats.mark("check_body");
-        memo.checked_reused += records.hits;
-        store.flush(&records);
-        let _ = stats.mark("store_io");
+
         checked
     } else {
         match prior {
             Some(original) => match check::recheck_all(original, program) {
                 Ok((checked, count)) => {
                     memo.checked_local_reused += count;
-                    Ok(reuse::Checked::uncached(checked))
+                    Ok(crate::check::Checked::uncached(checked))
                 }
                 Err(problems) => Err(problems),
             },
-            None => check::check_all(program).map(|checked: ir::CheckedProgram| reuse::Checked::uncached(checked)),
+            None => check::check_all(program).map(|checked: crate::check::CheckedProgram| crate::check::Checked::uncached(checked)),
         }
     };
     let _ = stats.mark("check_body");
+    if let Ok(value) = &checked {
+        memo.checked_rechecked += value.program().functions.len() - (memo.checked_local_reused - local_before);
+    }
     if let Some(expected) = expected {
         let identical = match (&expected, &checked) {
             (None, Ok(_)) => true,
@@ -2579,7 +2582,7 @@ fn check_reusing_with_prior(
     }
     checked
 }
-fn emitted_sizes(checked: &reuse::Checked, prepared: &crate::native::PreparedImage) -> BTreeMap<String, usize> {
+fn emitted_sizes(checked: &crate::check::Checked, prepared: &crate::native::PreparedImage) -> BTreeMap<String, usize> {
     let mut sizes = BTreeMap::new();
     for (index, function) in checked.program().functions.iter().enumerate() {
         sizes.insert(function.name.clone(), prepared.function_bytes[index]);
@@ -2588,7 +2591,7 @@ fn emitted_sizes(checked: &reuse::Checked, prepared: &crate::native::PreparedIma
 }
 fn emit_reusing(
 
-    checked: &reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &runtime::Runtime,
     entry: &str,
     grants: &[ir::EntryGrant],
@@ -2716,7 +2719,7 @@ fn compile_snapshot(
     options: &Options,
     stats: &mut Stats,
     memo: &mut Memo,
-) -> Result<reuse::Selection, String> {
+) -> Result<crate::check::Selection, String> {
     memo.inputs.clear();
     memo.source_inputs.clear();
     memo.embedded_sources.clear();

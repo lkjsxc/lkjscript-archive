@@ -176,7 +176,7 @@ fn decode(bytes: &[u8]) -> Option<Fragment> {
 }
 
 pub(super) fn namespace(
-    checked: &crate::reuse::Checked,
+    checked: &crate::check::Checked,
     runtime: &Runtime,
     grants: &[ir::EntryGrant],
     profile_path: Option<&str>,

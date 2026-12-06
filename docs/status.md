@@ -1,4 +1,4 @@
-# Status — 2026-12-06
+# Status — 2026-12-07
 
 ## Compiler
 
@@ -7,14 +7,18 @@
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
   [Specifications](language.md#function-specifications)
-- Track D proves literal `usize` return bounds and direct-call preconditions from literals or proved returns.
-  Reinitialization blocks proof. [Proof rules](ir.md#function-specifications)
+- Track D proves literal `usize` return bounds, direct-call preconditions and
+  constant indices into immutable slices under checked length guards.
+  [Proof rules](ir.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
 - World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
+- Checker admission rejects persistent body claims as evidence. The real checker
+  unit fixture rechecks and relinks the checker after a private body edit and
+  reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
 - Units recheck `revision`, reuse `app`. Method edits: one definition/body,
   42.03 to 9.52 s. Compact topology: -7.06% warm wall. Parse packs: 312/313
   reused, parse 2.216 to 0.966 s, wall 7.828 to 6.803 s. Arithmetic and
@@ -23,25 +27,26 @@
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - `contracts-unchanged` guards checked edits. Moved guards pass and changed or deleted graphs refuse atomically.
   [Checked editing](structure.md#inspecting-function-specifications)
-- Stranger: 51 submissions/49 inputs. Changed first files/commands Luna 15/0, Astra 20/13. Luna commands repeat 5/20, all passed.
-  Case 06 replay 7,526 to 998 bytes. Insertion repeats 2/3, 1/3 (baseline 1/3). Guidance 07/19, 0/2 to 3/4.
-  Cross-layer change-surface query (c327418ed, reverted): 0/4 blockers resolved; changed checker passes 5/14 to 3/14, bytes/pass 246,928 to 601,968. Next: select the particular declarations and check small edits inside large bodies.
+- Stranger had 51 submissions across 49 inputs. Luna repeated commands in 5/20
+  cases, all passing. The reverted change-surface query resolved 0/4 blockers;
+  checker passes fell from 5/14 to 3/14.
   [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
-- Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census. Refused-root recovery stays frozen.
-  [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)
+- Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census.
+  [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots)
 - Isolated copied harnesses derive their module closure; explicit roots refuse missing
   compiler dependencies in the fast landing preflight.
-- Native gate, real-program host tools and advisory Rust witness all passed on
-  main at `6de4aa35c`. Releases require the gate and host tools in one attempt.
-  [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/46648382058/attempts/1)
+- Native gate, real-program host tools and advisory Rust witness passed on
+  main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/47630258842/attempts/1)
 
 ## Next
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
-Next language work starts with named functions as callable values. The queued
-proved bounds and compiler units close Tracks D and E after hosted checks.
-Query/help growth, new predicate syntax and large-body edits stay deferred.
+Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
+client-owned law on a scalar import and nongeneric sealed owners.
+Named functions as callable values remain the next producer-only language work.
+Revisit query/help growth, predicate syntax and large-body edits when an observed
+workload gives them priority.
 
 ## Programs
 

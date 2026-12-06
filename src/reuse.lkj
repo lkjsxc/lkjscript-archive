@@ -122,50 +122,6 @@ impl Prepared {
     pub(crate) fn into_parts(self) -> (ir::Program, Keys) { (self.program, self.keys) }
 }
 
-/// Only the checker creates a cached pair. Normal checked callers need not hash.
-pub struct Checked {
-    checked: ir::CheckedProgram,
-    keys: Option<Keys>,
-}
-impl Checked {
-    pub fn uncached(checked: ir::CheckedProgram) -> Self {
-        Self { checked, keys: None }
-    }
-    pub(crate) fn cached(checked: ir::CheckedProgram, keys: Keys) -> Self {
-        Self { checked, keys: Some(keys) }
-    }
-    pub fn program(&self) -> &ir::Program { self.checked.program() }
-    pub fn checked(&self) -> &ir::CheckedProgram { &self.checked }
-    pub fn keys(&self) -> Option<&Keys> { self.keys.as_ref() }
-}
-
-/// Retain the original oracle while selecting only separately checked output.
-/// Rejected optimization never changes the original program or its cache keys.
-pub struct Selection {
-    original: Checked,
-    optimized: Option<Checked>,
-    rejected: bool,
-}
-impl Selection {
-    pub fn unchanged(original: Checked) -> Self {
-        Self { original, optimized: None, rejected: false }
-    }
-    pub fn after_check(
-        original: Checked, candidate: Result<Checked, Vec<crate::diagnostic::Diagnostic>>,
-    ) -> Self {
-        match candidate {
-            Ok(checked) => Self { original, optimized: Some(checked), rejected: false },
-            Err(_) => Self { original, optimized: None, rejected: true },
-        }
-    }
-    pub fn original(&self) -> &Checked { &self.original }
-    pub fn native(&self) -> &Checked {
-        match &self.optimized { Some(checked) => checked, None => &self.original }
-    }
-    pub fn optimized(&self) -> bool { self.optimized.is_some() }
-    pub fn rejected(&self) -> bool { self.rejected }
-}
-
 struct Hmac {
     inner: sha256::Sha256,
     outer: [u8; 64],

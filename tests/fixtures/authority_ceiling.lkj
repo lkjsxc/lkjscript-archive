@@ -155,7 +155,7 @@ fn unit_controls() {
         vec!["file_close".to_string()]);
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let envelope = produced.seal(&producer, &secret);
-    let interface = Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    let interface = produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &envelope).unwrap();
     assert_eq!(interface.encode(), produced.encode());
     // Flip the last encoded operation name, in the summary payload, without
@@ -168,9 +168,9 @@ fn unit_controls() {
     }
     let effect_at = effect_at.unwrap();
     corrupt[effect_at + needle.len() - 1usize] ^= 1u8;
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &produced.encode()).is_none());
-    assert!(Interface::authenticate(&producer, &secret, "provider", "provider-input",
+    assert!(produced.authenticate(&producer, &secret, "provider", "provider-input",
         produced.dependencies(), &corrupt).is_none());
     let candidate = consumer(&interface, &whole.functions[1]);
     let unit = units::check_unit("app", "app-input", candidate.clone(), &[imports(&interface)]).unwrap();
@@ -244,7 +244,7 @@ fn contract_envelopes() {
     let provider = units::check_unit("contracts", "contracts-v1", provider, &none).unwrap();
     let produced = provider.interface();
     let producer = [3u8; 32]; let secret = [4u8; 32];
-    let interface = Interface::authenticate(&producer, &secret, "contracts", "contracts-v1",
+    let interface = produced.authenticate(&producer, &secret, "contracts", "contracts-v1",
         produced.dependencies(), &produced.seal(&producer, &secret)).unwrap();
     assert_eq!(interface.effects(0usize), &["stdout_write".to_string()]);
     let candidate = consumer(&interface, &program.functions[1]);

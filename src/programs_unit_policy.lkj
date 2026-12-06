@@ -4,13 +4,13 @@
 //! Admission owns its exact proof, is not cloneable or serializable, and can only
 //! emit/open a native object against that proof after checking current policy.
 use crate::{diagnostic::Diagnostic, diagnostic::Span, native, reuse, runtime, sha256};
-use crate::check::units::{CheckedUnit, Dependency, Interface};
+use crate::check::units::{CheckedUnit, Dependency, Interface, InterfaceReceipt};
 
 pub struct Policy { allowed: Vec<String>, identity: String }
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binding {
     producer: Vec<u8>, name: String, input: String, body: String,
-    interface: String, dependencies: Vec<Dependency>,
+    interface: String, dependencies: Vec<Dependency>, receipt: InterfaceReceipt,
 }
 enum Proof { Checked(CheckedUnit), Authenticated(Interface) }
 pub struct Admission { proof: Proof, binding: Binding, policy: String }
@@ -57,7 +57,7 @@ impl Binding {
         }
         Ok(Binding { producer: producer.to_vec(), name: interface.name().to_string(),
             input: interface.input_identity().to_string(), body: interface.body_identity().to_string(),
-            interface: interface.identity().to_string(), dependencies: interface.dependencies().to_vec() })
+            interface: interface.identity().to_string(), dependencies: interface.dependencies().to_vec(), receipt: interface.receipt() })
     }
 }
 fn audit(interface: &Interface, selected: &Policy) -> Result<(), Diagnostic> {
@@ -82,7 +82,7 @@ pub fn checked(unit: CheckedUnit, producer: &[u8], selected: &Policy) -> Result<
 /// Authentication restores checker facts; the current policy is evaluated again.
 pub fn authenticated(expected: &Binding, secret: &[u8], envelope: &[u8], selected: &Policy)
     -> Result<Admission, Diagnostic> {
-    let interface = Interface::authenticate(&expected.producer, secret, &expected.name,
+    let interface = expected.receipt.authenticate(&expected.producer, secret, &expected.name,
         &expected.input, &expected.dependencies, envelope)
         .ok_or_else(|| error("E_COMPUTATION_AUTH", "interface authentication or expected input failed"))?;
     if Binding::new(&expected.producer, &interface)? != *expected {
