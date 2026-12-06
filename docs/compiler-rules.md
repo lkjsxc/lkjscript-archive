@@ -132,9 +132,11 @@ records project decisions.
 - Apply declaration cfg predicates to match arms. Parse disabled arms for syntax and restore
  speculative syntax and macro state before coverage or name resolution.
 
-## Recovery in refused roots (frozen)
+## Recovery in refused roots
 
-Preserve this behavior at its present scope.
+Use recovered facts for diagnostics within their verified scope. Expand that scope
+when a concrete case justifies it. Require the ordinary checks for program
+admission and execution, and retain refusal controls for diagnostic changes.
 
 - Keep refused owners and poison uncertain bindings, namespaces and coherence. Use source
  anchors with local disambiguators for item identities, isolate library loads, and keep arena
@@ -260,9 +262,9 @@ Preserve this behavior at its present scope.
  monomorphic structured IR. Keep source-language concepts above the IR boundary.
 - Keep encoding separate. Native execution assumes checked IR and sealed runtime only. Test
  imports to retain interpreter independence.
-- Use plain direct x86-64 selection. Materialize source locations on cold failures. Allocation
- and stack failures may use a static function location. Reject unencodable rel32 calls and
- branches with a located error.
+- The current backend uses direct x86-64 selection. Materialize source locations on cold
+ failures. Allocation and stack failures may use a static function location. Reject
+ unencodable rel32 calls and branches with a located error.
 - Use whole-function scalar linear scan across blocks and loops. Put aggregates and
  address-taken locals in frames. Keep volatile values across modeled non-clobbers only and
  save only selected callee-saved registers.
@@ -287,9 +289,8 @@ Preserve this behavior at its present scope.
 
 ## Optimization and profiles
 
-- Run real untrusted passes and apply the measured retention rule in
- [direction](direction.md#build-optimizer-passes-then-measure). Stop separate sampling
- studies.
+- Run untrusted passes on representative workloads and use the measurements and parity
+ checks in [direction](direction.md#build-optimizer-passes-then-measure).
 - Preserve the original interpreter and authority oracle and copied source locations. Compare
  complete custom traps and reject the entire candidate on failure.
 - Recheck changed bodies. Exact original bodies under unchanged shared graphs retain their
@@ -301,8 +302,8 @@ Preserve this behavior at its present scope.
  OUTPUT.samples.PID. `--profile-ir PATH` exports the exact checked native selection. Explicit
  `--copy-sites` detail requires that companion and positive `--limit`/`--bytes` bounds.
 - Sample instruction pointers and uncapped real frame chains with a Linux CPU timer. Preserve
- reports through exits/signals. Default summaries fit self/inclusive functions and exclusive
- operation kinds within 37 lines without DWARF or perf. Instrumentation is explicitly granted.
+ reports through exits/signals. Keep default summaries concise for self/inclusive functions
+ and exclusive operation kinds. Instrumentation is explicitly granted.
 
 ## Bootstrap and gates
 
@@ -328,9 +329,8 @@ Preserve this behavior at its present scope.
  mutation slice at each gate, a long campaign after each milestone, and record count and
  throughput. Turn every finding into a permanent case.
 - Keep reference examples executable. Cover forms, meaning, lowering, refusal and rewrite in
- the language reference, whose existing length target is under 500 lines. Port language and IR
- contracts and remove the replaced host tests. Retain the `borrowed_closure_escape` pending
- case.
+ the language reference. Port language and IR contracts and remove the replaced host tests.
+ Retain the `borrowed_closure_escape` pending case.
 - Use the focused and landing checks specified in AGENTS.md.
  [Focused check coverage](handoff-check.md)
 - For embedded library changes exercise ordinary checkpoint reuse and all closed semantic
@@ -416,8 +416,8 @@ Preserve this behavior at its present scope.
 - Keep independent upstream applications as specimens. Programs owns its separate worktree,
  status section, consumers and new capabilities. Compiler owns main, seed, emission,
  driver/store, bench, CI and hash. Preserve the Programs additions.
-- Programs fetches/rebases, bootstraps, checks with four workers and pushes HEAD:main. Seed
- refreshes belong to Compiler.
+- Programs rebases its worktree, runs the applicable checks and hands the qualified change
+ to the compiler integration owner. Seed refreshes belong to Compiler.
 - Keep exact source-package authentication separate from opt-in concrete-unit policy. Package
  principals must survive generic instantiation before claiming package authority. Grant
  untrusted macro/build producers explicit inputs and check all output.
@@ -474,11 +474,13 @@ Preserve this behavior at its present scope.
 
 - Keep one heap and one stack exhaustion test. Compare behavior without requiring identical
  trap locations across routes. Let real failures drive recursion changes.
+- Document configurable tool and cache budgets separately from representation limits and
+ explicit program capabilities. Select worker counts for host capacity and set test watchdogs
+ for the workloads they measure.
 - Report timings, RSS and IR/native sizes in commits and topic docs. Measures inform
  decisions. Measure remaining gaps.
 - Confirm fast-forward ancestry before publishing. Keep source changes focused and preserve
  other worktrees, services and data. Clean up temporary files and background jobs.
 - Use checked operations to publish source changes where they fit. Give handwritten bootstrap
  work zero checked-operation credit.
-- Keep desk notes to at most six per day. Use one plain Japanese line per new capability or
- found wall. Put detailed evidence in bench.
+- Use concise Desk notes in the reader's language. Link detailed evidence from its owning topic.

@@ -14,19 +14,20 @@ Keep elaboration untrusted and the checker independent. The interpreter shares
 only the IR data module with the checker and backend. Native emission consumes
 checked IR and the sealed runtime interface. Direct IR mutation and independent
 interpretation test that boundary.
-The surface has Rust shape and shared accepted programs agree. Add ordinary forms
-with existing IR and library contracts, or rewrite a rare consumer whose form
-would enlarge trusted semantics. Keep the Rust witness optional.
+Choose surface forms for the concepts they express. The optional Rust witness
+checks shared behavior. Prefer existing IR and library contracts. Evaluate new
+trusted semantics against an explicit model and real programs.
 
 Total scalar predicates and captured lengths belong in checked function interfaces;
 both engines enforce preconditions and normal-return postconditions.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain
 it in interfaces and checked meaning. Views stay in locals, parameters, results
-and view aggregates. Processes provide parallelism with separate heaps and
-immutable transfers. Unsafe operations, ambient authority, in-image FFI and
-unwinding remain outside the surface. Keep foreign code in explicitly confined
-processes.
+and view aggregates in the current IR. Parallel processes use separate heaps
+and immutable transfers. Foreign code runs in confined processes. Evaluate
+heap-retained views, shared-memory parallelism, in-image foreign calls,
+unwinding and compile-time evaluation with the formal stream as needs arise.
+Specify ownership, effects, failures, execution refinement and trust boundaries.
 
 ## Interface-sufficient checking
 
@@ -53,10 +54,11 @@ Use complete programs on both engines, checked guarantees Rust cannot express,
 and changes a fresh agent can complete through commands to assess progress.
 Keep exact refusal and differential controls. Prioritize complete real-program
 language refusals before optimizer work. Use the unchanged-source census when
-integration needs it. Hold recovery inside refused roots at its current scope
-and preserve the existing guarantees. Use arenas and typed generational handles
-for long-lived object graphs. [Independent programs](real-programs.md) lead the
-Programs stream. The [runtime demand table](runtime-demands.md) maps its needs.
+integration needs it. Revisit diagnostic recovery, query and help growth, predicate
+syntax, checkpoint scope and large-body edits when concrete workloads expose a
+gap. Keep diagnostic observations separate from admission. Use arenas and typed
+generational handles for long-lived object graphs. [Independent programs](real-programs.md)
+lead the Programs stream. The [runtime demand table](runtime-demands.md) maps its needs.
 
 Develop the language through ordinary source forms and check delivery for large
 performance regressions. After static lending bounds, start callable values with
@@ -67,24 +69,27 @@ independent formal stream before extending the checked representation.
 ## Build optimizer passes, then measure
 
 Keep optimization untrusted and recheck its output. Compare native behavior
-against interpretation of the original IR on the fixed source/output workload.
-Keep a pass with about 5% or greater measured wall-time improvement under that
-check. Record every attempt and verdict in the [optimization ledger](optimization-ledger.md).
-Aim for within twice Rust `-O`. If three landed passes still leave runtime above
-three times `-O`, record the explanation in ten status lines and pause this work.
-The 4×/`-O` milestone remains open. Use the measured compiler producer's inline
-limit of 64. Ordinary output defaults to zero.
+against interpretation of the original IR on the same source and output oracle.
+For optimization work, weigh repeatable improvement on representative workloads
+against costs and regressions. Record the attempt and verdict in the
+[optimization ledger](optimization-ledger.md). Check other changes for material
+performance regressions in proportion to their impact. The compiler producer
+currently uses an inline limit of 64 and ordinary output defaults to zero.
 
 ## Delivery
 
-Build one static executable with an embedded source library and runtime. Require
-consecutive current-emitter generations to reproduce byte for byte. Keep direct
+The current target is a static x86-64 Linux executable with an embedded source
+library and runtime. Evaluate new targets and hosts against their ABI,
+reproducibility and execution guarantees. Maintain one active implementation.
+Plan concrete migrations for affected users, saved artifacts or published consumers.
+Require consecutive current-emitter generations to reproduce byte for byte. Keep direct
 native execution plain. Port gate contracts to checked source and preserve the
-independent witness. Before pushing main, run targeted checks and verify the
-stored-seed fixed point. Watch the hosted check for that commit and fix failures
-forward. Run a local full gate only to reproduce a hosted failure. Keep
-representation limits explicit, adapt to resource refusals and report measured
-costs in the owning topic.
+independent witness. Choose landing checks by change scope and verify the stored-seed
+fixed point for bootstrap-affecting changes. Watch the hosted check for the exact
+landing commit. Use local gates for qualification and diagnosis as needed.
+Releases require the native and real-program host-tool gates on the same commit
+and attempt. Keep representation limits explicit, adapt to resource refusals and
+report measured costs in the owning topic.
 
 See [compiler rules](compiler-rules.md) for subsystem changes and [status](status.md)
 for current results and next work. The [IR](ir.md) and [language](language.md)

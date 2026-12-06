@@ -12,48 +12,48 @@ The checked lkjscript IR is the single trust boundary. Producers are untrusted.
 Keep the checker independent of elaboration and the interpreter independent of
 the checker and backend. Recheck optimizer output and discard it on rejection.
 Native emission assumes only checked IR and the sealed runtime interface.
-Views live in locals, parameters, results and view aggregates, never heap containers.
+The current IR represents views in locals, parameters, results and view aggregates.
 Name the ecosystem lkjscript, its representation lkjscript IR, and its files .lkj
 and .lkjir. Use ir/interpreter/backend in code, lkjscript for commands, and
 LKJSCRIPT_* variables. IR text starts with `lkjscript-ir 1`.
 
-No resource policy exists except representation facts. Request memory when needed
-and adapt to refusal. Run under limits that fit actual use. Report located allocation
-and stack traps. Never size from RAM or rlimits. No default tool budgets, output
-caps, stack settings or address-space envelopes. Use a generous test watchdog
-and a short nontermination allowance for mutants. Keep one heap and one stack
-exhaustion test. Use four workers per stream and clean up your own processes.
+Keep representation limits explicit and adapt to allocation refusal. Report located
+allocation and stack traps. Explain tool, cache, test and host limits at the layer
+that owns them. Base defaults on how the tool is used and make operational limits
+configurable where appropriate. Size parallel jobs to available host capacity.
+Keep heap and stack exhaustion controls and clean up your own processes.
 
 Text remains the stored projection. Storing structure requires the owner's decision.
-The surface has Rust shape and programs both compilers accept behave the same.
-The optional Rust witness must never constrain the design. No Clippy gate.
-Apply the two-way rule. Add ordinary forms with existing IR/library rules, or
-rewrite a consumer when a rare form would enlarge trusted semantics.
-Use English everywhere. No Python. Other technical decisions are delegated.
-Keep proof receipts, evidence files and Perl out of the repository.
+Choose source forms for the concepts they express. Use the optional Rust witness
+for shared semantics. Prefer ordinary forms that lower through existing IR or
+library rules. Review additions to trusted semantics explicitly.
+Use English by default in public project docs and the audience's language in
+discussion and handoffs. Choose development tools, including Python and Perl,
+by suitability and maintainability. Track proof sources, focused fixtures and
+reproduction instructions with the code. Store large raw captures externally.
 
-Work on main inside /home/coder/workspace/lkjscript. Preserve .generation-one,
-other projects, running services and their data. Never restore WebAssembly, a
-Node execution host, compatibility aliases, obsolete paths or backward compatibility.
-Do not create GitHub releases or tags by hand. `.github/workflows/release.yml`
-publishes the gated compiler from main daily.
+Use an isolated worktree based on current main. Preserve .generation-one, other
+worktrees, running services and their data. Use one active implementation.
+Keep compatibility work proportional to concrete users, stored data or published
+consumers that need a migration. Review new targets or execution hosts against
+their semantic and trust contracts. Publish through `.github/workflows/release.yml`.
 
-Run `tools/handoff-check.sh COMPILER [BASELINE]` before handoff. Landing workers
-run targeted checks (always `sh tools/harness-closure.sh`) and verify the
-stored-seed fixed point, push main, watch
-the hosted check for their exact commit, and fix failures forward. Run a local
-full gate only to reproduce a hosted failure. During bootstrap, keep
-`target/lkjscript` idle so the seed bridge can replace the ELF without ETXTBSY.
+For documentation-only changes, check the affected links, commands and diff.
+For compiler changes, run `tools/handoff-check.sh COMPILER [BASELINE]` as applicable,
+check harness closure when its inputs change, and verify the stored-seed fixed
+point for bootstrap-affecting landings. Run a local full gate when qualification
+or diagnosis calls for it. Watch the hosted check for the exact landing commit.
+During bootstrap, keep `target/lkjscript` idle so the seed bridge can replace the
+ELF without ETXTBSY.
 Compiler source may use only the stored seed's embedded library surface.
 At the next seed refresh, restore the std::sha256 re-export and remove src/sha256.lkj.
 
 Prefix compiler gateway IDs with compiler- and recover uncertain operations before
-retrying. Compiler owns main. Programs owns its worktree and the Programs section
-in status. Recheck upstream, push main directly and inspect CI. Never force-push
-or rewrite shared history.
+retrying. The compiler integration owner lands on main. Programs owns its
+worktree and the Programs section in status. Recheck upstream and publish
+fast-forward changes with exact-commit CI.
 
-Keep this file at most 4,000 bytes and docs/status.md and docs/direction.md at
-most 6,000 bytes each. Read docs/compiler-rules.md on demand. Record decisions in
-direction, current results and next actions in status, and contracts in docs/ir.md
-and docs/language.md. Record every optimization approach in
-docs/optimization-ledger.md. Git holds other history. Keep other observation ledgers out.
+Keep guidance concise. Record decisions in direction, current results and next
+actions in status, and contracts in docs/ir.md and docs/language.md. Keep
+optimization results in docs/optimization-ledger.md and link detailed evidence
+from its owning topic.
