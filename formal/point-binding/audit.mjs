@@ -78,6 +78,15 @@ function touched(analysis, op, words, scalar) {
   }
   return [...part.matchAll(/state\.kill\(eligible, (?:\*(\w+)|(place\.local))\)/g)].map(m=>m[1]??m[2]);
 }
+// Check the documented operand roles as well as their parser positions.
+const grammar = {
+  int:'int DST VALUE', unit:'unit DST', drop:'drop PLACE',
+  read:'read DST copy\\|move PLACE', assign:'assign SRC PLACE',
+  binary:'binary DST OP LEFT RIGHT', borrow:'borrow DST shared\\|mut PLACE',
+  'view-range':'view-range DST shared\\|mut exclusive\\|inclusive START END PLACE',
+  unary:'unary DST OP SRC', if:'if CONDITION', return:'return SRC',
+  loop:'loop', break:'break', continue:'continue', end:'end',
+};
 const cases = [
   ['int', 'int 11 42'], ['unit','unit 11'], ['drop','drop 12'],
   ['read','read 11 copy 12','copy'], ['read','read 11 move 12','move'],
@@ -95,7 +104,8 @@ const transfer = section(decoder, 'private def transfer :', 'private def isCmp')
 for (const m of transfer.matchAll(/\["([a-z-]+)"[^\]]*\]/g)) requireThat(cases.some(c=>c[0]===m[1]), `untested transfer opcode ${m[1]}`);
 const output = ['import BoundsFacts', 'open Lkj.Bounds', 'set_option maxRecDepth 32768'];
 for (const [op, sample, flow] of cases) {
-  requireThat(docs.includes('`'+op+(sample.includes(' ')?' ':'`')), `missing IR contract ${op}`);
+  requireThat(docs.includes('`'+grammar[op]+'`'), `missing IR grammar ${op}`);
+  const roles = grammar[op].split(' ');
   const words = sample.split(' ');
   const part = checker[op];
   let written = [], source, dest, writePositions = [], sourcePosition, destPosition;
@@ -117,7 +127,10 @@ for (const [op, sample, flow] of cases) {
     const fieldIndex = field => {
       const key = field === 'place.local' ? 'place' : field;
       const f = parser.match(new RegExp(`\\b${key}: (?:number|place)\\(words, (\\d+), line\\)`));
-      requireThat(f, `missing parser field ${op}.${field}`); return Number(f[1])-1;
+      requireThat(f, `missing parser field ${op}.${field}`);
+      const position = Number(f[1])-1;
+      requireThat(roles[position]===key.toUpperCase(), `document/parser role drift ${op}.${field}`);
+      return position;
     };
     writePositions = [...new Set(fields.map(fieldIndex))].sort((a,b)=>a-b);
     written = writePositions.map(p=>Number(words[p]));
