@@ -3,7 +3,7 @@ import Native
 namespace Lkj.Input
 
 /-- Structural tokenization and decimal conversion reduce inside the kernel. -/
-private def splitChar (sep : Char) (input : String) : List String :=
+def splitChar (sep : Char) (input : String) : List String :=
   go input.toList [] []
 where
   go : List Char → List Char → List String → List String
@@ -12,7 +12,7 @@ where
       if c = sep then go cs [] (String.mk token.reverse :: acc)
       else go cs (c :: token) acc
 
-private def decimal (cs : List Char) : Option Nat := do
+def decimal (cs : List Char) : Option Nat := do
   guard (!cs.isEmpty)
   cs.foldlM (fun n c => do
     guard ('0'.toNat ≤ c.toNat && c.toNat ≤ '9'.toNat)
@@ -25,13 +25,13 @@ private def signed (s : String) : Option Int :=
 
 /-- This reads the canonical writer's spelling for the entire selected entry.
     A projection, directive, control edge, non-i64 local or extra return refuses. -/
-private def slot (n : Nat) (token : String) : Option (Fin n) := do
+def slot (n : Nat) (token : String) : Option (Fin n) := do
   let i ← decimal token.toList
   if h : i < n then some ⟨i, h⟩ else none
 
-private def words (line : String) : List String := splitChar ' ' line
+def words (line : String) : List String := splitChar ' ' line
 
-private def location (s : String) : Bool :=
+def location (s : String) : Bool :=
   match s.toList with
   | '@' :: cs =>
     match splitChar ':' (String.mk cs) with
@@ -39,7 +39,7 @@ private def location (s : String) : Bool :=
     | _ => false
   | _ => false
 
-private def instruction (n : Nat) (line : String) : Option (Instr n) := do
+def instruction (n : Nat) (line : String) : Option (Instr n) := do
   let loc :: args := words line | none
   guard (location loc)
   match args with
