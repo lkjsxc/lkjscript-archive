@@ -2,6 +2,8 @@
 
 The optional Lean suite checks scalar initialization, one native register-only return region, acyclic scalar calls and a restricted lending fragment. Each file witness starts with fresh compiler output. The native validator covers one closed straight-line i64 function named `probe` after a successful stack guard. Direct calls and lending have IR-level proofs and concrete tests on both production engines.
 
+Production admission, build and gate decisions run independently of these proofs. The optional development command `sh formal/check.sh` adds no production dependency or gate.
+
 ## Reproduce on Linux x86-64
 
 Use the compiler made by `sh tools/bootstrap.sh`. All proof modules use Lean 4.19.0 and its bundled library. To install the exact tool under the ignored worktree target directory:
