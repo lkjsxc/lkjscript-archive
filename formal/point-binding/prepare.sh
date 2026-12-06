@@ -106,6 +106,17 @@ example : bind cert $name.rows {site with function := site.function + 1} = false
 example : bind cert $name.rows {site with pc := site.pc + 1} = false := by decide
 example : bind cert $name.rows {site with descriptor := site.descriptor + 1} = false := by decide
 example : bind cert $name.rows {site with index := site.index + 1} = false := by decide
+-- Editing the certificate metadata too cannot authorize another actual site:
+-- reparsing the exact image must independently recover the site.
+example : let moved := {site with function := site.function + 1};
+    bind ⟨$name.rows, moved⟩ $name.rows moved = false := by decide
+example : let moved := {site with pc := site.pc + 1};
+    bind ⟨$name.rows, moved⟩ $name.rows moved = false := by decide
+example : let moved := {site with descriptor := site.descriptor + 1};
+    bind ⟨$name.rows, moved⟩ $name.rows moved = false := by decide
+example : let moved := {site with index := site.index + 1};
+    bind ⟨$name.rows, moved⟩ $name.rows moved = false := by decide
+
 end ${name}Proof
 PROOF
     prove "$name" "$out/$name.lean"
