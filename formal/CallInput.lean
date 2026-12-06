@@ -12,9 +12,13 @@ def checkedOperator : String → Option CheckedOp
   | "\"%\"" => some .rem
   | _ => none
 
-private def stmt (fn n row : Nat) (line : String) : Option (Stmt n) := do
+def readSite (fn row : Nat) (line : String) : Option RowSite := do
   let source :: _ := words line | none
-  let site : RowSite := ⟨fn, row, source⟩
+  guard (location source)
+  return ⟨fn, row, source⟩
+
+private def stmt (fn n row : Nat) (line : String) : Option (Stmt n) := do
+  let site ← readSite fn row line
   match ← Bundle.opWords line with
   | "call" :: dst :: callee :: args =>
     guard (args.length ≤ 2)

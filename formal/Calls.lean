@@ -31,10 +31,12 @@ structure RowSite where
   source : String
   deriving Repr, DecidableEq
 
-structure Trap where
+structure Located (κ : Type) where
   site : RowSite
-  kind : TrapKind
+  kind : κ
   deriving Repr, DecidableEq
+
+abbrev Trap := Located TrapKind
 
 abbrev Outcome := Except Trap Word
 
@@ -87,7 +89,7 @@ def CheckedOp.eval (op : CheckedOp) (a b : Word) : Option Word :=
   (op.outcome a b).toOption
 
 def CheckedOp.atRow (op : CheckedOp) (site : RowSite) (a b : Word) : Outcome :=
-  (op.outcome a b).mapError (Trap.mk site)
+  (op.outcome a b).mapError (Located.mk site)
 
 theorem CheckedOp.error (op : CheckedOp) (a b : Word) (kind : TrapKind) :
     op.outcome a b = .error kind ↔ op.failure a b = some kind := by

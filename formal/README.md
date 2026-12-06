@@ -116,3 +116,7 @@ the split readers, a stale model and a changed public initial value. The
 [sealed-owner rule](sealed-owners.md) specifies unit origins, link evidence and
 native layout invalidation. Seal admission and dependent reuse currently run in
 the optional Lean model.
+
+The [emitted counter binding](sealed-binding.md) connects the mutation and
+located-trap rules to all four bodies of the mutable counter. Run
+`sh formal/check-sealed-binding.sh` with the same pinned tools.
