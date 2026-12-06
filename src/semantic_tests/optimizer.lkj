@@ -210,13 +210,16 @@ fn warm_invalid_candidate_cannot_replay_an_old_proof() {
     candidate.functions[entry].body[0].op = ir::Op::Return { src: !0usize };
     let prepared = reuse::Prepared::new(candidate);
     assert!(prepared.keys().program() != valid_identity);
+    // Even an authenticated record for the exact changed body carries no checker proof.
+    known.put("check", prepared.keys().function(entry), b"ok");
     let mut loaded = records();
     for pending in known.pending() {
         assert!(loaded.load(&pending.namespace, &pending.key, &pending.bytes));
     }
     let result = check::check_all_cached(prepared, &mut loaded);
     assert!(result.is_err());
-    assert!(loaded.misses > 0);
+    assert_eq!(loaded.hits, 0usize);
+    assert_eq!(loaded.misses, 0usize);
     let selected = crate::check::Selection::after_check(original, result);
     assert!(selected.rejected());
     assert_eq!(selected.native().keys().unwrap().program(), original_identity);
