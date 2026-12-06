@@ -32,7 +32,7 @@ pub(super) fn signature(slot: &DynSlot, receiver: usize) -> Function {
         return_source: slot.return_source.clone(), locals, body: Vec::new(), test: false }
 }
 
-fn contract(types: &[Type], function: &Function, erase_self: bool) -> Option<Vec<ReturnLeaf>> {
+pub(super) fn contract(types: &[Type], function: &Function, erase_self: bool) -> Option<Vec<ReturnLeaf>> {
     let paths = reference_paths(types, function.result);
     let mut leaves = match &function.return_source {
         None => { if !paths.is_empty() { return None; } Vec::new() }

@@ -1,6 +1,18 @@
 # Nongeneric sealed owners in checked IR
 
-Proposed unit and IR change for council slice 2. A dependent can receive, move, return or borrow an entire sealed value and call its public operations. Only code belonging to its defining checking unit can construct it from parts, inspect its members, match its tag, or replace any part. A provider may give an immutable sealed value one ghost model. A client can require two readers of the same value to return that model word. The unit build must establish the requirement before publishing the selected bodies. `sh formal/check-sealed.sh` checks the optional Lean prototype.
+At an authenticated checking-unit boundary, a dependent may receive, move, return or borrow a whole sealed value and call its owner's exports. The production admission rule covers nongeneric owners and must-consume payloads. The joint-reader model below remains a proposal.
+
+## Production access theorem
+
+Run `LEAN=/path/to/lean-4.19.0/bin/lean bash formal/check-unit-seal.sh`. In [UnitSeal.lean](UnitSeal.lean), `linked_forbids_foreign` quantifies over every unit, local definition and instruction in a linked list of admitted unit views. If a represented access targets a sealed declaration, the executing definition belongs to that declaration's principal. The rule also covers unreachable rows. A path proof checks every intermediate field or variant-field selection, including one beneath a public wrapper. Tag inspection checks the terminal enum. Image initialization and structural intrinsics check the types their result can introduce, while a whole-value transfer can preserve an opaque element.
+
+[UnitSealRows.lean](UnitSealRows.lean) reads both complete raw files, resolves local slots, decodes every body and follows the declaration graph. The two-unit controls use the same type and function ordinals before interface projection. The model compares their full shared declaration prefix and imported signatures, then carries the provider's original declaration slot into the client's scope. [UnitSealControls.lean](UnitSealControls.lean) pins each refusal to function, body ordinal, location token, access kind and nominal owner. The Even, Pending, generic wrapper, image, dynamic dispatch, bound function, enum and intrinsic fixtures are shared with the [engine harness](../src/sealed_units_main.lkj). The file proofs reduce in Lean's kernel. The general theorem uses `propext` and `Quot.sound`.
+
+The model assumes ordinary type and loan checking, genuine unit bindings, exact receipt restoration and correct classification of production opcodes. It proves the typed instruction access rule. The production checks on returned-view contracts, executable behavior, native object linking, the general production decoder and cache authentication remain outside the theorem. Quotation trusts the read of the named fixture files. The concrete decoder accepts the spellings exercised by those fixtures and rejects unsupported rows.
+
+## Proposed model and law
+
+An owner may eventually give an immutable sealed value one ghost model. A client could then require two readers of the same value to return that model word. The link would establish the requirement before publishing the selected bodies. `sh formal/check-sealed.sh` checks the earlier Lean prototype for this extension.
 
 ## Declarations and authority
 

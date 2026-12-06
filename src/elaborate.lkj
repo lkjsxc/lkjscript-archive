@@ -569,6 +569,22 @@ fn infer_demanded_definitions(
     }
 }
 
+fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
+    let mut seen = false;
+    for attr in attrs {
+        if attr.name == "sealed" {
+            if seen || !attr.args.is_empty() || generic {
+                return Err(err(attr.span, "E_SEAL", "expected one #[sealed] without arguments on a nongeneric declaration"));
+            }
+            seen = true;
+        }
+        if generic && attr.name == "must_consume" {
+            return Err(err(attr.span, "E_OBLIGATION", "must-consume requires a nongeneric declaring owner"));
+        }
+    }
+    Ok(())
+}
+
 fn instantiate_type_headers(
     source: &a::Program,
     c: &mut Compiler<'_>,
@@ -576,6 +592,7 @@ fn instantiate_type_headers(
 ) -> Result<()> {
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for s in &source.structs {
+        validate_seal(&s.attrs, !s.generics.is_empty())?;
         // Visibility belongs to the declaration, even for an unused generic.
         if s.attrs.iter().any(|attr| attr.name == "must_consume") {
             let owner = crate::resolve::module_scope(source, c.names.scope(&s.module));
@@ -604,6 +621,7 @@ fn instantiate_type_headers(
         }
     }
     for e in &source.enums {
+        validate_seal(&e.attrs, !e.generics.is_empty())?;
         if e.generics.is_empty() && (all_library || !library_file(source, e.span.file)) {
             let declaration = c
                 .declaration_names
@@ -3513,7 +3531,7 @@ impl Builder<'_, '_> {
                 let copy = fields.iter().all(|f| is_copy(&self.compiler.types, f.ty));
                 let ty = self
                     .compiler
-                    .intern(String::new(), ir::TypeKind::Struct { must_consume: false, fields, copy });
+                    .intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy });
                 let dst = self.temp(ty);
                 self.emit(
                     ir::Op::Struct {

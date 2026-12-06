@@ -95,6 +95,7 @@ impl<H: Host> Interpreter<'_, H> {
         let TypeKind::Enum {
             variants,
             copy: false,
+            ..
         } = self.kind(result)?
         else {
             return Err(self.invalid("open result must be an affine Result enum"));

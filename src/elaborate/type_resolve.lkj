@@ -428,7 +428,7 @@ impl Compiler<'_> {
                         });
                     }
                     let copy = fields.iter().all(|field| is_copy(&self.types, field.ty));
-                    let id = self.intern(String::new(), ir::TypeKind::Struct { must_consume: false, fields, copy });
+                    let id = self.intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy });
                     work.values.push(id);
                 }
                 Work::Function { params, authority, span } => {
@@ -487,7 +487,14 @@ impl Compiler<'_> {
                         let kind = self.cell_kind(storage, &fields, span)?;
                         self.types[id].kind = kind;
                     } else {
-                        self.types[id].kind = ir::TypeKind::Struct { must_consume, fields, copy: requested_copy && fields_copy };
+                        // The ambient library is instantiated separately in each manifest unit.
+                        // Only a declaration with a defining unit can acquire a nominal seal.
+                        let private_payload = !super::library_file(self.source, definition.span.file)
+                            && !definition.fields.is_empty()
+                            && definition.fields.iter().all(|field| field.public == a::Visibility::Private);
+                        let sealed = !must_consume && definition.generics.is_empty()
+                            && (private_payload || definition.attrs.iter().any(|attr| attr.name == "sealed"));
+                        self.types[id].kind = ir::TypeKind::Struct { sealed, must_consume, fields, copy: requested_copy && fields_copy };
                     }
                     self.applications.insert(
                         id,
@@ -546,6 +553,7 @@ impl Compiler<'_> {
                         return Err(err(span, "E_TYPE", "Copy requires Copy fields"));
                     }
                     self.types[id].kind = ir::TypeKind::Enum {
+                        sealed: definition.generics.is_empty() && definition.attrs.iter().any(|attr| attr.name == "sealed"),
                         variants,
                         copy: requested_copy && fields_copy,
                     };
