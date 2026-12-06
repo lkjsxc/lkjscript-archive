@@ -59,7 +59,8 @@ source_options=("${common[@]}" --store "$work/source-store")
 
 unit_build() {
     local phase=$1
-    "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/$phase" \
+    shift
+    "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/$phase" "$@" \
         > "$work/$phase.stats" 2> "$work/error" || fail "$phase unit build"
 }
 image_value() {
@@ -361,8 +362,9 @@ source tools/fixture-bytes.sh
 projections=("$work/unit-store"/unit-source-*)
 [[ -f ${projections[0]} ]] || fail 'missing retained generic projections'
 for projection in "${projections[@]}"; do fixture_flip_last_byte "$projection"; done
-unit_build generic-recovered
-grep -Fq 'checked=2 reused=0' "$work/generic-recovered.stats" || fail 'corrupt projection was reused'
+unit_build generic-recovered --stats
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/generic-recovered.stats" || fail 'reconstructed projection lost independent body or native reuse'
+grep -Fq '"unit_elaborate_ms":' "$work/error" || fail 'corrupt projection was not reconstructed'
 image_value "$work/generic-recovered" '1:2:3:42'
 cmp -s "$work/generic-bound" "$work/generic-recovered" || fail 'recovered generic image differs'
 
