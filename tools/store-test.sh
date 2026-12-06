@@ -85,8 +85,10 @@ cached_build image-warm
 cmp "$test_directory/expected" "$test_directory/result"
 (( $(field "$test_directory/image-warm.log" build_reused) > 0 )) || fail "warm complete image was not reused"
 cp -a "$store" "$test_directory/snapshot"
-mapfile -t original_entries < <(find "$store" -maxdepth 1 -type f \( -name 'check-*' -o -name 'native-*' \) -print)
-(( ${#original_entries[@]} >= 2 )) || fail "need two independently authenticated entries"
+front_entry=$(find "$store" -maxdepth 1 -type f -name 'front-*' -print -quit)
+native_entry=$(find "$store" -maxdepth 1 -type f -name 'native-*' -print -quit)
+[[ -n "$front_entry" && -n "$native_entry" ]] || fail "need independently authenticated frontend and native entries"
+[[ -z $(find "$store" -maxdepth 1 -name 'check-*' -print -quit) ]] || fail "build published a body admission record"
 
 restore
 while IFS= read -r entry; do printf 'forged image\n' > "$entry"; done < <(entries)
@@ -121,16 +123,16 @@ for attack in truncated corrupted forged stale-root truncated-payload hostile-le
 done
 
 restore
-cp "${original_entries[0]}" "$test_directory/swap"
-cp "${original_entries[1]}" "${original_entries[0]}"
-cp "$test_directory/swap" "${original_entries[1]}"
+cp "$front_entry" "$test_directory/swap"
+cp "$native_entry" "$front_entry"
+cp "$test_directory/swap" "$native_entry"
 same_build swapped
 rejected swapped
 
 # A hostile store writer cannot overwrite a separately granted signing key.
 restore
-rm "${original_entries[0]}"
-ln -s "$(realpath "$key")" "${original_entries[0]}"
+rm "$front_entry"
+ln -s "$(realpath "$key")" "$front_entry"
 same_build symlink
 cmp "$key" "$test_directory/key-copy"
 
