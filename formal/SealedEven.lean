@@ -98,6 +98,17 @@ theorem fixtureReuse (alreadyChecked : admit requirement requirement client = tr
     run deferredRead false [] [] client = ([],some 42) :=
   ⟨alreadyChecked, by decide, by decide⟩
 
+/-- No decoder can give a normally constructed object the public factory's
+    failing outcome. This excludes the unrestricted revised source from that
+    stronger link contract even though the original client still checks. -/
+theorem deferredRefused (decode : UnrestrictedHalf → Word) :
+    ¬ Implements deferredRead (contract after.publicView) decode := by
+  intro h
+  have eq := h.make 0x7fffffffffffffff
+  have failure : (contract after.publicView).make 0x7fffffffffffffff = none := by decide
+  rw [failure] at eq
+  contradiction
+
 /-- A client that constructs an overflowing half and never reads it can
     distinguish early from deferred overflow in the unrestricted APIs. -/
 def makeOnly : Code := .make (.literal 0x7fffffffffffffff) (.ret (.literal 1))
@@ -125,4 +136,5 @@ example : run old.body false [] [] (.emit (.literal 9)
 #print axioms anyClient
 #print axioms behaviour
 #print axioms fixtureReuse
+#print axioms deferredRefused
 end Lkj.Sealed.Even
