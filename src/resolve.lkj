@@ -1743,6 +1743,18 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
             _ => {}
         }
     }
+    // Argument-position impl Trait contributes an ordinary function parameter
+    // here. Opaque results and implementation-wide bounds keep their own rules.
+    for function in &result.functions {
+        for parameter in &function.generics {
+            for bound in &parameter.bounds {
+                if result.types[*bound].lending_input.is_none() {
+                    let input = higher_ranked::elided_lending_input(result, *bound);
+                    result.types[*bound].lending_input = input;
+                }
+            }
+        }
+    }
     for (id, span) in &result.array_length_spans {
         let (scope, written) = {
             let node = &result.types[*id];

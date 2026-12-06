@@ -58,6 +58,12 @@ and preserve the existing guarantees. Use arenas and typed generational handles
 for long-lived object graphs. [Independent programs](real-programs.md) lead the
 Programs stream. The [runtime demand table](runtime-demands.md) maps its needs.
 
+Develop the language through ordinary source forms and check delivery for large
+performance regressions. After static lending bounds, start callable values with
+named functions, then owned `Fn` and `FnMut` trait objects and generic authority
+promises. Agree on field-path contracts and unit-level owner opacity with the
+independent formal stream before extending the checked representation.
+
 ## Build optimizer passes, then measure
 
 Keep optimization untrusted and recheck its output. Compare native behavior

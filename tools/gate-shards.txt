@@ -1,6 +1,6 @@
 # Exact partition of the gate's non-shared suites. See gate-plan.sh.
 shard-1 trait-constants macro-statements object-graphs document-units real-programs runtime-admission optimized-conformance
-shard-2 qualified-paths return-impl-trait const-functions module-path structure-projection http process-workers conformance ir-mutation
+shard-2 qualified-paths return-impl-trait const-functions module-path structure-projection http process-workers conformance lending-callables ir-mutation
 shard-3 closed-build generate macro-pattern-recovery closed-semantics closed-proof-attacks semantic-query type-outlives generated-source census-identity program-directory generated optimized-generated semantic-structure semantic-host
 shard-4 macro-origins-native macro-origins-expression macro-origins-statement macro-origins-type-fragment-lexical
 shard-5 associated-query const-generics maybe-sized std-cow wide-scalars outlives-where borrowed-callable macro-providers provider-paths partial-check container-closure structure-require source-units store semantic-cases

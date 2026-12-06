@@ -487,6 +487,31 @@ impl Compiler<'_> {
         }
     }
 
+    pub(super) fn lending_callable_leaf(&self, bound: a::TypeId, arguments: &[usize], result: usize)
+        -> Result<Option<ir::ReturnLeaf>> {
+        let node = &self.source.types[bound];
+        let Some(position) = node.lending_input else { return Ok(None); };
+        let ir::TypeKind::Ref { inner: input, mutable: input_mutable } = self.types[arguments[position]].kind
+        else { unreachable!() };
+        let ir::TypeKind::Ref { inner: output, mutable: output_mutable } = self.types[result].kind
+        else { unreachable!() };
+        if output_mutable && !input_mutable {
+            return Err(super::err(node.span, "E_BORROW", "mutable callable result needs a mutable argument origin"));
+        }
+        // Scalar referents cannot have descendants. For other referents, use
+        // the argument's bound even when the two referent types coincide.
+        let exact = input == output && matches!(self.types[input].kind,
+            ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char |
+            ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64);
+        Ok(Some(ir::ReturnLeaf {
+            projections: Vec::new(),
+            origin: ir::LeafOrigin::Inputs {
+                inputs: vec![ir::InputLeaf { index: position + 1usize, projections: Vec::new() }],
+                exact,
+            },
+        }))
+    }
+
     /// Only the advertised arguments supply these results. The verification
     /// receiver and the concrete closure environment are excluded.
     pub(super) fn opaque_callable_leaves(

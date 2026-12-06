@@ -1,4 +1,4 @@
-# Status — 2026-12-04
+# Status — 2026-12-06
 
 ## Compiler
 
@@ -37,11 +37,11 @@
 
 ## Next
 
-Track E awaits council review of the compiler unit partition and the checker's
-empty ceiling. Use authenticated-unit refusal yield as its baseline. The
-2026-12-02 direction decision keeps query/help growth, new predicate syntax,
-Rust-census chores and monolithic warm checkpoints on hold. Large-body edits
-remain deferred under the hybrid-arm decision.
+`Fn` and `FnMut` lending bounds use checked argument origins on both engines.
+[Declared regions and closures](language.md#declared-regions-and-closures)
+Next language work starts with named functions as callable values. The queued
+proved bounds and compiler units close Tracks D and E after hosted checks.
+Query/help growth, new predicate syntax and large-body edits stay deferred.
 
 ## Programs
 

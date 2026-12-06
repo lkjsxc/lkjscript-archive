@@ -43,8 +43,9 @@ records project decisions.
  while preserving contextual coercions.
 - Take advertised opaque callable origins from signature positions. Verify concrete
  containment before admitting the source program.
-- Check an explicit callable binder used once on a direct input with the existing fresh-input
- check.
+- Check the callable binder with the existing fresh-input check. For a `Fn` or `FnMut`
+ lending bound, record which direct input supplies the direct result by signature position.
+ Verify concrete closure origins against that bound after ordinary return-contract refinement.
 - Retain source region evidence for declared trait applications through proof and
  specialization. Independently quantified implementations can prove fresh inputs.
 - Verify fixed-call input regions with ordinary loan origins before monomorphic IR admission.

@@ -47,7 +47,7 @@ impl Compiler<'_> {
         if path.name.starts_with('\'') {
             return Err(err(node.span, "E_UNSUPPORTED", "lifetime-outlives where predicates are not implemented"));
         }
-        if self.callable_bound(receiver, &path, substitutions, span)? {
+        if self.callable_bound(receiver, bound, &path, substitutions, span)? {
             return Ok(());
         }
         let identity = self.trait_identity(&path, substitutions, node.span)?;

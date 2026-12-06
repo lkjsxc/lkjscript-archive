@@ -1057,10 +1057,20 @@ universal input region. Helper calls transport fixed type-family leaf requiremen
 A fixed closure input cannot satisfy a fresh higher-ranked input.
 On a function type parameter, `F: for<'a> Fn(&'a T) -> U` accepts one named
 binder used once on a direct input reference. `FnMut` and `FnOnce` follow the
-same rule. The resolved builtin uses its ordinary fresh input check, just as
-`Fn(&T)` does.
-Putting a callable binder in a result or sharing it across inputs remains a
-located refusal.
+same rule for owned results. `Fn` and `FnMut` also support lending bounds such as
+`F: for<'a> Fn(&'a T) -> &'a U` and
+`F: for<'a> FnMut(&'a mut T) -> &'a mut U`. The result follows the bound's
+one direct reference input, freshly borrowed on each call. With one direct
+reference input, `F: Fn(&T) -> &U` and `f: impl Fn(&T) -> &U` elide the binder.
+Monomorphized closures use the existing return-origin contracts for identities
+and descendants such as slice elements.
+
+Keep a lent result within the actual argument's lifetime, and end an exclusive
+result's loan before lending that referent again. Returning closure captures or
+local storage, placing views in heap containers, and declaring static lending
+results are refused. The binder cannot be shared by multiple inputs or placed
+inside tuple or struct results. Multiple binders, binder outlives predicates,
+erased callable view results and lending `FnOnce` are outside this form.
 
 A declared trait application can carry one direct positional reference.
 In a function bound, `T: Trait<&'static X>` requires the static application,
@@ -1216,7 +1226,7 @@ IR checking; they grant no authority. Disjoint mutable outputs stay disjoint, an
 shared results may outlive reference-only environments while owners live.
 Generic/associated result families can refine similarly: acyclic callees first,
 recursive groups conservatively. This does not prove unused generic hidden effects.
-Implicit capture of stored views in opaque generic results, lending closures and dynamic callables remain unfinished.
+Implicit capture of stored views in opaque generic results and dynamic lending callables remain unfinished.
 Only borrowed_closure_escape remains pending; concurrency uses isolated processes and owned messages, not shared-address-space threads.
 
 ## Source library

@@ -1,17 +1,29 @@
-//! A supported binder has one occurrence in a direct input reference.
+//! Locate callable binders by their written input and result positions.
 use super::*;
 
 pub(crate) const CALLABLE_PREFIX: &str = "$for:";
 
-pub(crate) fn bound_reference(program: &Program, arguments: TypeId, lifetime: &str) -> Option<TypeId> {
+pub(crate) fn bound_reference(program: &Program, arguments: TypeId, lifetime: &str)
+    -> Option<(usize, TypeId)> {
     let Type::Tuple(parameters) = &program.types[arguments].kind else { unreachable!() };
-    for parameter in parameters {
+    for (position, parameter) in parameters.iter().enumerate() {
         if matches!(&program.types[*parameter].kind, Type::Ref { lifetime: name, .. }
             if name.as_str() == lifetime) {
-            return Some(*parameter);
+            return Some((position, *parameter));
         }
     }
     None
+}
+
+pub(crate) fn direct_reference_input(program: &Program, arguments: TypeId) -> Option<usize> {
+    let Type::Tuple(parameters) = &program.types[arguments].kind else { return None; };
+    let mut input = None;
+    for (position, parameter) in parameters.iter().enumerate() {
+        if !matches!(&program.types[*parameter].kind, Type::Ref { .. }) { continue; }
+        if input.is_some() { return None; }
+        input = Some(position);
+    }
+    input
 }
 
 impl Parser {
@@ -54,8 +66,16 @@ impl Parser {
             return Err(Diagnostic::new(span, "E_UNSUPPORTED", "higher-ranked bounds require a trait path"));
         };
         let mut input = None;
+        let mut lending = false;
         if callable {
-            input = bound_reference(&self.program, path.args[0usize], &lifetime);
+            if let Some((position, reference)) = bound_reference(&self.program, path.args[0usize], &lifetime) {
+                input = Some(reference);
+                lending = path.name != "FnOnce"
+                    && direct_reference_input(&self.program, path.args[0usize]) == Some(position)
+                    && !self.macro_type_materialization(path.args[1usize])
+                    && matches!(&self.program.types[path.args[1usize]].kind,
+                        Type::Ref { lifetime: name, .. } if *name == lifetime);
+            }
         } else {
             for argument in &path.args {
                 if matches!(&self.program.types[*argument].kind, Type::Ref { lifetime: name, .. } if *name == lifetime) {
@@ -71,9 +91,12 @@ impl Parser {
                 uses += 1usize;
             }
         }
-        if !input.is_some_and(|input| uses == 1usize && !self.macro_type_materialization(input)) {
+        let expected_uses = if lending { 2usize } else { 1usize };
+        if !input.is_some_and(|input| uses == expected_uses && !self.macro_type_materialization(input)) {
             return Err(Diagnostic::new(span, "E_UNSUPPORTED",
-                if callable { "higher-ranked callable lifetime must occur once on a direct input reference" }
+                if callable && path.name != "FnOnce" {
+                    "higher-ranked callable lifetime must occur on one direct input and optionally its direct result"
+                } else if callable { "higher-ranked callable lifetime must occur once on a direct input reference" }
                 else { "higher-ranked trait lifetime must occur once on a direct positional reference" }));
         }
         if callable {

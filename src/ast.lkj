@@ -103,6 +103,8 @@ pub struct TypeNode {
     pub kind: Type,
     pub span: Span,
     pub higher_ranked: Option<String>,
+    /// The callable bound's result follows this argument position.
+    pub lending_input: Option<usize>,
     /// Source evidence for a declared trait argument or its fixed method input.
     pub trait_region: Option<TraitRegion>,
 }

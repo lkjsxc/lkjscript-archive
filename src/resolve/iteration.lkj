@@ -143,6 +143,7 @@ impl Expansion<'_> {
             block: None,
             span: body_span,
             higher_ranked: None,
+            lending_input: None,
             trait_region: None,
         });
         let pattern_span = self.program.patterns[pattern].span;

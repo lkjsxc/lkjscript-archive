@@ -128,10 +128,11 @@ pub(super) struct RegionBound {
     pub(super) arguments: Vec<a::TypeId>,
 }
 pub(super) type ClosureKey = (a::ExprId, Vec<usize>, Vec<(String, usize)>);
-struct OpaqueReturn {
+struct CallableReturn {
     function: usize,
     span: a::Span,
     leaves: Vec<ir::ReturnLeaf>,
+    lending: bool,
 }
 
 #[derive(Default)]
@@ -145,7 +146,8 @@ pub(super) struct Catalog {
     entries: BTreeMap<usize, Closure>,
     pub(super) assumptions: BTreeMap<usize, Signature>,
     pub(super) assumed_functions: BTreeMap<usize, usize>,
-    opaque_returns: Vec<OpaqueReturn>,
+    lending_assumptions: BTreeMap<usize, ir::ReturnLeaf>,
+    returns: Vec<CallableReturn>,
     pub(super) region_bounds: BTreeMap<usize, Vec<RegionBound>>,
     pub(super) wrappers: BTreeMap<(usize, Kind), usize>,
     pub(super) checked_functions: BTreeSet<usize>,
@@ -504,7 +506,8 @@ impl Compiler<'_> {
 
     pub(super) fn callable_bound(
         &mut self,
-        ty: usize,
+        mut ty: usize,
+        bound: a::TypeId,
         path: &a::Path,
         substitutions: &BTreeMap<String, usize>,
         span: a::Span,
@@ -553,12 +556,27 @@ impl Compiler<'_> {
             ));
         }
         self.check_fresh_callable_inputs(ty, &parameters, span)?;
+        if let Some(leaf) = self.lending_callable_leaf(bound, &arguments, result)? {
+            while let ir::TypeKind::Ref { inner, .. } = self.types[ty].kind { ty = inner; }
+            if self.closures.assumptions.contains_key(&ty) {
+                if !self.closures.lending_assumptions.get(&ty).is_some_and(|actual| {
+                    lending_origin_within(&actual.origin, &leaf.origin)
+                }) {
+                    return Err(err(span, "E_BORROW", "returned view differs from its declared source"));
+                }
+            } else {
+                let function = self.closures.entries.get(&ty).and_then(|entry| entry.function)
+                    .ok_or_else(|| err(span, "E_UNSUPPORTED", "lending callable has no concrete origin contract"))?;
+                self.closures.returns.push(CallableReturn { function, span, leaves: vec![leaf], lending: true });
+            }
+        }
         Ok(true)
     }
 
     pub(super) fn assume_callable(
         &mut self,
         ty: usize,
+        bound: a::TypeId,
         path: &a::Path,
         substitutions: &BTreeMap<String, usize>,
         span: a::Span,
@@ -596,6 +614,14 @@ impl Compiler<'_> {
             arguments.push(self.resolve(parameter, substitutions)?);
         }
         let result = self.resolve(path.args[1], substitutions)?;
+        if let Some(leaf) = self.lending_callable_leaf(bound, &arguments, result)? {
+            if let Some(prior) = self.closures.lending_assumptions.get(&ty) {
+                if prior != &leaf {
+                    return Err(err(span, "E_TRAIT", "callable bounds require different argument origins"));
+                }
+            }
+            self.closures.lending_assumptions.insert(ty, leaf);
+        }
         if self.closures.assumptions.contains_key(&ty) {
             let prior = self.closures.assumptions.get_mut(&ty).unwrap();
             if prior.arguments != arguments || prior.result != result {
@@ -767,9 +793,13 @@ impl Compiler<'_> {
         }
         let signature = self.closures.assumptions.get(&ty).unwrap().clone();
         let return_source = if self.has_view(signature.result) {
-            let leaves = match self.opaque.names.get(&ty) {
-                Some(source) => self.advertised_callable_leaves(*source, &signature),
-                None => None,
+            let leaves = if let Some(leaf) = self.closures.lending_assumptions.get(&ty) {
+                Some(vec![leaf.clone()])
+            } else {
+                match self.opaque.names.get(&ty) {
+                    Some(source) => self.advertised_callable_leaves(*source, &signature),
+                    None => None,
+                }
             }.ok_or_else(|| err(span, "E_UNSUPPORTED",
                 "reference result of opaque callable needs an advertised argument origin"))?;
             Some(ir::ReturnSource::Leaves(leaves))
@@ -844,7 +874,7 @@ impl Compiler<'_> {
         let function = self.closures.entries.get(&hidden).and_then(|entry| entry.function)
             .ok_or_else(|| err(span, "E_UNSUPPORTED",
                 "opaque callable has no concrete origin contract"))?;
-        self.closures.opaque_returns.push(OpaqueReturn { function, span, leaves });
+        self.closures.returns.push(CallableReturn { function, span, leaves, lending: false });
         Ok(())
     }
 
@@ -1531,24 +1561,42 @@ impl Builder<'_, '_> {
 /// A producer may narrow the actual origins, but cannot authorize loans
 /// beyond its signature. Compare after ordinary closure-body refinement.
 /// Independent checking still validates every concrete contract and body.
-pub(super) fn check_opaque_returns(program: &ir::Program, catalog: &Catalog)
+pub(super) fn check_callable_returns(program: &ir::Program, catalog: &Catalog)
     -> Vec<a::Diagnostic> {
     let mut problems = Vec::new();
-    for obligation in &catalog.opaque_returns {
+    for obligation in &catalog.returns {
         let actual = &program.functions[obligation.function].return_source;
+        if obligation.lending && matches!(actual, Some(ir::ReturnSource::Leaves(leaves))
+            if leaves.iter().any(|leaf| matches!(leaf.origin, ir::LeafOrigin::Static))) {
+            problems.push(err(obligation.span, "E_UNSUPPORTED",
+                "static return origins are unsupported for lending callables"));
+            continue;
+        }
         let admitted = match actual {
             Some(ir::ReturnSource::Leaves(leaves)) => obligation.leaves.iter().all(|promised| {
                 leaves.iter().find(|leaf| leaf.projections == promised.projections)
-                    .is_some_and(|leaf| origin_within(&leaf.origin, &promised.origin))
+                    .is_some_and(|leaf| if obligation.lending {
+                        lending_origin_within(&leaf.origin, &promised.origin)
+                    } else {
+                        origin_within(&leaf.origin, &promised.origin)
+                    })
             }),
             _ => false,
         };
         if !admitted {
-            problems.push(err(obligation.span, "E_UNSUPPORTED",
-                "hidden callable returns a view outside its advertised argument origins"));
+            problems.push(if obligation.lending {
+                err(obligation.span, "E_BORROW", "returned view differs from its declared source")
+            } else {
+                err(obligation.span, "E_UNSUPPORTED",
+                    "hidden callable returns a view outside its advertised argument origins")
+            });
         }
     }
     problems
+}
+
+fn lending_origin_within(actual: &ir::LeafOrigin, promised: &ir::LeafOrigin) -> bool {
+    !matches!(actual, ir::LeafOrigin::Static) && origin_within(actual, promised)
 }
 
 fn origin_within(actual: &ir::LeafOrigin, promised: &ir::LeafOrigin) -> bool {

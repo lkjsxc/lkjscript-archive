@@ -1,6 +1,25 @@
 //! Resolve the callable before lowering its explicit binder to ordinary elision.
 use super::*;
-use crate::syntax::higher_ranked::{CALLABLE_PREFIX, bound_reference};
+use crate::syntax::higher_ranked::{CALLABLE_PREFIX, bound_reference, direct_reference_input};
+
+pub(super) fn elided_lending_input(source: &Program, bound: TypeId) -> Option<usize> {
+    let Type::Path(path) = &source.types[bound].kind else { return None; };
+    if path.declaration.is_some() || path.args.len() != 2usize
+        || !matches!(path.name.as_str(), "Fn" | "FnMut")
+        || !matches!(&source.types[path.args[1usize]].kind,
+            Type::Ref { lifetime, .. } if lifetime.is_empty()) {
+        return None;
+    }
+    let arguments = path.args[0usize];
+    let position = direct_reference_input(source, arguments)?;
+    let Type::Tuple(parameters) = &source.types[arguments].kind else { return None; };
+    if matches!(&source.types[parameters[position]].kind,
+        Type::Ref { lifetime, .. } if lifetime.is_empty()) {
+        Some(position)
+    } else {
+        None
+    }
+}
 
 fn declares_parameter(parameters: &[GenericParam], name: &str) -> bool {
     parameters.iter().any(|parameter: &GenericParam| !parameter.constant && parameter.name.as_str() == name)
@@ -56,7 +75,12 @@ impl Resolver<'_> {
                 return Err(Diagnostic::new(span, "E_UNSUPPORTED", "higher-ranked trait applications require region-aware witness identity"));
             }
         }
-        let input = bound_reference(program, resolved.args[0usize], &lifetime).unwrap();
+        let (position, input) = bound_reference(program, resolved.args[0usize], &lifetime).unwrap();
+        let result = resolved.args[1usize];
+        let lending = if let Type::Ref { lifetime: name, .. } = &mut program.types[result].kind {
+            if *name == lifetime { *name = String::new(); true } else { false }
+        } else { false };
+        if lending { program.types[id].lending_input = Some(position); }
         {
             let Type::Ref { lifetime, .. } = &mut program.types[input].kind else { unreachable!() };
             *lifetime = String::new();

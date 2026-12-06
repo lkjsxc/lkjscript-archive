@@ -322,6 +322,7 @@ pub(super) fn put_type_node(out: &mut Vec<u8>, value: &TypeNode) {
     put_type(out, &value.kind);
     put_span(out, &value.span);
     put_option_string(out, &value.higher_ranked);
+    put_option_usize(out, &value.lending_input);
     put_option_trait_region(out, &value.trait_region);
 }
 pub(super) fn take_type_node(input: &mut Reader<'_>) -> Option<TypeNode> {
@@ -331,6 +332,7 @@ pub(super) fn take_type_node(input: &mut Reader<'_>) -> Option<TypeNode> {
         kind: take_type(input)?,
         span: take_span(input)?,
         higher_ranked: take_option_string(input)?,
+        lending_input: take_option_usize(input)?,
         trait_region: take_option_trait_region(input)?,
     })
 }

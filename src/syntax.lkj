@@ -1571,6 +1571,7 @@ impl Parser {
             scope: self.scope,
             block: self.block,
             higher_ranked: None,
+            lending_input: None,
             trait_region: None,
         });
         if let Some(expansion) = self.expansion {

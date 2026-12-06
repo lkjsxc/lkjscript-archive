@@ -376,6 +376,7 @@ fn validate_selected(
     for problem in crate::check::refine_return_contracts(&mut program, &refinement) {
         problems.push(problem);
     }
+    problems.extend_from_slice(&super::closures::check_callable_returns(&program, &compiler.closures));
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
@@ -769,7 +770,7 @@ impl Compiler<'_> {
             if self.source.relaxed_bounds.contains(&id) { continue; }
             let node = self.source.types[id].clone();
             if let a::Type::Path(path) = &node.kind {
-                if self.assume_callable(ty, path, &inherited_substitutions, node.span)? {
+                if self.assume_callable(ty, id, path, &inherited_substitutions, node.span)? {
                     continue;
                 }
             }

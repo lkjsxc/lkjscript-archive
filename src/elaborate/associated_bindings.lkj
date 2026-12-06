@@ -44,7 +44,7 @@ impl Compiler<'_> {
         // validation restricts its owner; definition assumptions, whole-value
         // opaque results and scoped call requirements prove it separately.
         if path.name.starts_with('\'') { return Ok(()); }
-        if self.callable_bound(ty, &path, substitutions, span)? { return Ok(()); }
+        if self.callable_bound(ty, bound, &path, substitutions, span)? { return Ok(()); }
         let identity = self.trait_identity(&path, substitutions, node.span)?;
         self.trait_argument_contract(ty, &identity, node.span)?;
         if !self.satisfies_identity(ty, &identity) {
