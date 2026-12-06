@@ -99,7 +99,7 @@ use warnings;
 my ($fixture) = @ARGV;
 my $header = length("lkjscript-store-2\n") + 8 + 64;
 my $container_nodes = 0;
-my %allowed = map { $_ => 1 } qw(front parse native check image inputs-image index inputs-index test inputs-test metadata other);
+my %allowed = map { $_ => 1 } qw(front parse native image inputs-image index inputs-index test inputs-test metadata other);
 sub read_rows {
     my ($phase) = @_;
     open my $in, '<', "$fixture/$phase.stderr" or die $!;
@@ -153,7 +153,7 @@ sub category {
     return 'metadata' if $name eq '.budget-index';
     return 'native' if $name =~ /^native-/;
     return 'other' if $name =~ /^resolve-/;
-    return $1 if $name =~ /^(inputs-image|front|check|image|parse)-/;
+    return $1 if $name =~ /^(inputs-image|front|image|parse)-/;
     die "unexpected owned envelope $name\n";
 }
 sub files {
@@ -185,11 +185,9 @@ for my $category (qw(image inputs-image)) {
 }
 die "warm image missing\n" unless $warm_stats->{build_reused} == 1;
 my ($body) = read_rows('body');
-for my $category (qw(check native)) {
-    die "pack not loaded $category\n" unless $body->{$category}{pack_loads} > 0;
-    die "pack decode bytes $category\n" unless
-        $body->{$category}{pack_decode_bytes} == $cold_files->{$category}{payload};
-}
+die "native pack not loaded\n" unless $body->{native}{pack_loads} > 0;
+die "native pack decode bytes\n" unless
+    $body->{native}{pack_decode_bytes} == $cold_files->{native}{payload};
 die "native pack not resealed\n" unless $body->{native}{pack_reseals} > 0;
 die "native pack reseal bytes\n" unless
     $body->{native}{pack_reseal_payload_bytes} == $body->{native}{published_payload_bytes};

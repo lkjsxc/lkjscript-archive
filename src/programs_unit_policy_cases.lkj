@@ -244,8 +244,9 @@ fn exact_body_and_dependencies(world: &mut World, root: &str, producer: &[u8]) -
     assert!(changed.interface().body_identity() != interface.body_identity());
     let expected = policy::Binding::new(producer, changed.interface()).unwrap();
     let secret = [6u8; 32];
+    assert!(policy::authenticated(&expected, &secret, &changed.interface().seal(producer, &secret), &selected).is_ok());
     assert_eq!(policy::authenticated(&expected, &secret, &interface.seal(producer, &secret), &selected)
-        .err().unwrap().code, "E_COMPUTATION_BINDING");
+        .err().unwrap().code, "E_COMPUTATION_AUTH");
     let first = check::units::check_unit_with_exports("alpha", "provider", original.clone(),
         &imports, &[entry], &[0usize; 0]).unwrap();
     let second = check::units::check_unit_with_exports("beta", "provider", original,
