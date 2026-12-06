@@ -34,7 +34,7 @@ The runner compares exact path, line, message, exit status, stdout and stderr. S
 
 ## Production boundary
 
-The external proof still trusts the file/quotation bridge, ordinary production admission, correspondence of the modeled operations to the interpreter and runtime, resource success, native optimization and lowering, and the diagnostic renderer. It binds the admitted original image, as serialized by `ir`. Native can select a different rechecked image. The proof does not equate machine bytes, padding or allocation generations.
+The external proof still trusts the file/quotation bridge, ordinary production admission, correspondence of the modeled operations to the interpreter and runtime, resource success, native optimization and lowering, and the diagnostic renderer. It binds the admitted original image, as serialized by `ir`. Native can select a different rechecked image. On these four inputs, the runner also compares the profiled build's selected IR byte-for-byte against the quote input. That measurement covers this producer and build configuration. Machine code, padding and allocation generations remain outside the theorem.
 
 At E0/slice 1, `build-units` would resolve the authenticated consumer, import slot, provider principal, export and universal proposition against the actual final `CheckedUnit` graph and layout. Replay must bind the constructor, reader, method, exact use/loan and reachable cleanup. Recheck after graph changes or justify preservation through selection of an optimized image. Publish only after all required laws discharge, keeping the prior image on failure.
 

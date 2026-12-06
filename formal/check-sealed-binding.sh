@@ -48,6 +48,8 @@ for scenario in Good Full Lost Partial; do
     ir="$tmp/$scenario.lkjir"
     "$compiler" ir "$file" --no-store -o "$ir"
     "$compiler" check "$ir" --no-store
+    "$compiler" build "$ir" --profile --profile-ir "$tmp/selected.lkjir" --no-store -o "$tmp/profile"
+    cmp "$ir" "$tmp/selected.lkjir"
     test "$(sed -n '2p' "$ir")" = "source \"$file\""
     mod="Counter$scenario"
     "$lean" --run formal/QuoteIR.lean "$ir" "$tmp/$mod.lean" CounterBinding "$scenario"
