@@ -13,13 +13,13 @@ The decoder requires the Counter layout and two reference types, the signatures 
 | `read` | Uses the shared reference to select 256 or the widened low byte. The model uses the cached field. Both abstract observer roles in the predecessor evidence are instantiated by this single emitted reader. |
 | `probe` | Constructs the owned local, calls the reader under a shared borrow, saves the word, calls the method under an exclusive borrow, rereads, copies the saved word and subtracts. |
 
-This grammar declines additional callees or top-level destructor declarations, copying an owner, overlapping loans, nested field paths, escaping references, indirect calls, loops, custom cleanup and other types or opcodes. Ordinary checked-IR admission supplies typing, projection authority and ordinary ownership legality.
+The decoder rejects additional callees, top-level destructor declarations, owner copies, nested field paths, indirect calls, loops and unsupported types or opcodes. The slot rules refuse a reached overlapping loan or an escaping reference. Ordinary checked-IR admission supplies projection authority and ownership legality, including on other paths.
 
 ## The checked laws
 
 `normalAndTrap` gives the exact public advance and a valid physical post-receiver on normal exit. A full counter takes the explicit panic at the named site, with the entry receiver and no recorded write. This is equality of the three physical fields. The shared `Calls.Located` carries the instruction identity for explicit and arithmetic traps. Checked signed arithmetic uses `CheckedOp.atRow`.
 
-There are 256 non-full entries and 256 full entries. At capacity, any low byte is valid because the carry masks it. A coverage lemma reduces arbitrary valid receivers to those two families. The constructor's out-of-range proof works for every i64 word by checking its actual branch prefixes and their entire live frames. `ownerEvidence` supplies the sealed-mutation kernel's existing evidence for the decoded operations. The file and client judgments independently require successful decoding and discharge over the selected bodies.
+There are 256 non-full entries and 256 full entries. At capacity, any low byte is valid because the carry masks it. A coverage lemma reduces arbitrary valid receivers to those two families. The constructor's out-of-range proof works for every i64 word by checking its actual branch prefixes and their entire live frames. `ownerEvidence` supplies the sealed-mutation kernel's existing evidence for the decoded operations. The file and client judgments require successful decoding and discharge over the selected bodies. The client claim concerns the named operand on the executed path of this closed probe. On normal return the write site identifies the final publication. On the good trap path the write record stays empty.
 
 | Control | Located result | Both production engines |
 | --- | --- | --- |
