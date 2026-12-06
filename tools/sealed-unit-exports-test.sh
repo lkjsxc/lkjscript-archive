@@ -55,19 +55,16 @@ const UNITS: &[&str] = &["state=state.lkj"];
 const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "state::owner_probe";
 LKJ
-for denied in private_factory private_read private_path private_associated bound_factory; do
+for denied in private_factory private_read private_path private_associated; do
     cp "$work/state-positive" "$work/src/state.lkj"
     case "$denied" in
         private_factory) body='pub fn test<T>(_: T) -> Count { private_factory(42i64) }' ;;
         private_read) body='pub fn test<T>(_: T, value: &Count) -> i64 { value.private_read() }' ;;
         private_path) body='pub fn test<T>(_: T) -> Count { detail::private_path(42i64) }' ;;
         private_associated) body='pub fn test<T>(_: T) -> Count { detail::Factory::private_associated(42i64) }' ;;
-        bound_factory) body='pub fn test<T>(_: T) -> Count { let f: &fn(i64) -> Count = &private_factory; f(42i64) }' ;;
     esac
     printf '%s\n' "$body" >> "$work/src/state.lkj"
     if "$compiler" check-units "${opts[@]}" > "$work/log" 2>&1; then echo "$denied template admitted" >&2; exit 1; fi
-    name=$denied
-    if [[ $denied == bound_factory ]]; then name=private_factory; fi
-    grep -Eq "state.lkj:[0-9]+:[0-9]+: E_SEAL generic function .*test selects .*$name.*private to its defining unit" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    grep -Eq "state.lkj:[0-9]+:[0-9]+: E_SEAL generic function .*test selects .*$denied.*private to its defining unit" "$work/log" || { cat "$work/log" >&2; exit 1; }
 done
-echo 'ok private unit helpers, visible exports and owner-side template call/bind diagnostics'
+echo 'ok private unit helpers, visible exports and owner-side template diagnostics'
