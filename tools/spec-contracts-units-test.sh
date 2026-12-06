@@ -119,7 +119,9 @@ sed -i 's/x + 1i64/x + 2i64/' "$work/source/provider.lkj"
     > "$work/body-check.stats" 2> "$work/error" || fail 'body-only unit check'
 grep -Fq 'checked=1 reused=1' "$work/body-check.stats" || fail 'body edit invalidated caller'
 unit_build body
-grep -Fq 'checked=1 reused=1 emitted=1' "$work/body.stats" || fail 'body edit did not link fresh provider'
+# The preceding check admitted the new provider body. Building needs its new
+# native object and can reuse both current body receipts.
+grep -Fq 'checked=0 reused=2 emitted=1' "$work/body.stats" || fail 'checked body receipt did not link fresh provider'
 image_value "$work/body" 43
 source_values body 43
 index_source
