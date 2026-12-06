@@ -13,7 +13,7 @@ inductive Transfer where
   | copy (dst src : Nat)
   | move (dst src : Nat)
   | forget (writes : List Nat)
-  deriving Repr
+  deriving DecidableEq, Repr
 
 /-- An independent forward transition. Arbitrary payloads overapproximate
 produced/consumed words. Only unprojected whole-slot copies preserve a value. -/
@@ -195,9 +195,10 @@ private def transfer : List String → Option Transfer
   | ["int", d, _] | ["unit", d] | ["drop", d] => return .forget [← natToken d]
   | ["binary", d, "\"+\"", a, b] =>
       return .forget [← natToken d, ← natToken a, ← natToken b]
-  | ["borrow", d, "shared", _, "deref"] => return .forget [← natToken d]
-  | ["view-range", d, "shared", "exclusive", a, b, _, "deref"] =>
-      return .forget [← natToken d, ← natToken a, ← natToken b]
+  -- Conservative invalidation includes the place base, like spec_flow.
+  | ["borrow", d, "shared", base, "deref"] => return .forget [← natToken d, ← natToken base]
+  | ["view-range", d, "shared", "exclusive", a, b, base, "deref"] =>
+      return .forget [← natToken d, ← natToken a, ← natToken b, ← natToken base]
   | _ => none
 
 /-- Audit projection of the decoder's actual effects, including the structured
@@ -268,7 +269,13 @@ private def guardBlock (tys : List Nat) (ops : Rows) : Option (List Transfer × 
   let (before, rest) := ops.span (fun row => !isCmp row)
   let cmp :: neg :: branch :: brk :: close :: tail := rest | none
   guard (brk == ["break"] && close == ["end"])
-  return (← before.mapM transfer, ← decodeTest tys cmp neg branch, tail)
+  let test ← decodeTest tys cmp neg branch
+  -- The structural guard decoder must agree with the audited row effects,
+  -- including their operand order (not just the set of forgotten slots).
+  let effects ← [cmp, neg, branch].mapM decodedAudit
+  guard (decide (effects = [comparisonEffect test.cmpDst test.left test.right,
+    negationEffect test.negDst test.cmpDst, branchEffect test.negDst]))
+  return (← before.mapM transfer, test, tail)
 
 private def readOperands (tys : List Nat) (row : List String) : Option (Nat × Nat × Nat) := do
   let ["read", dst, "copy", descriptor, "deref", "index", ix] := row | none
@@ -301,6 +308,7 @@ def parseLoop (rows : List String) (fn : Nat) : Option Loop := do
   let (before, rest) := tail.span (fun row => !isAccess row)
   let read :: afterRead := rest | none
   let (d, s, i) ← readOperands tys read
+  guard (decide (decodedAudit read = some (readEffect d)))
   let head := pre.length + 1
   return {
     head, access := head + guardOps.length + 5 + before.length

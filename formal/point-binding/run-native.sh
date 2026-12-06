@@ -28,6 +28,13 @@ run_case() {
     done
     printf '%s %s: all three engines %s\n' "$image" "$entry" "$expected"
 }
+trap_site() {
+    local image=$1 site=$2 label=$3 f pc d i line
+    read -r f pc d i < "$site"
+    line=$(awk -v f="$f" -v pc="$pc" '$1=="fn" {fn++; n=0} /^@/ {if(fn-1==f && n==pc){split(substr($1,2),loc,":"); print loc[1]; exit} n++}' "$image")
+    test -n "$line"
+    grep -Eq ":$line: R0003 index out of bounds$" "$label.interpreter.err"
+}
 build_pair() {
     local image=$1 entry=$2 label=$3 mode tool
     for mode in stock experiment; do
@@ -38,6 +45,7 @@ build_pair() {
 run_case base.selected.lkjir probe 42 base
 for c in shadow descriptor branch overwrite backedge; do
     run_case "$c.selected.lkjir" probe R0003 "$c"
+    trap_site "$c.selected.lkjir" "$c.site" "$c"
     build_pair "$c.selected.lkjir" probe "$c"
     cmp "$c.stock.elf" "$c.experiment.elf"
     printf '%s: complete guarded native ELF byte-identical\n' "$c"
@@ -53,6 +61,7 @@ for tuple in 'probe 42' 'zero 0' 'one 20' 'many 42' 'bad_entry R0009' 'retarget 
     cmp "matrix.$entry.original.err" "matrix.$entry.interpreter.err"
 done
 # Same certified matrix bytes, another numeric function/site; guard unchanged.
+trap_site matrix.selected.lkjir matrix.retarget.site matrix.retarget
 build_pair matrix.selected.lkjir retarget matrix.retarget
 cmp matrix.retarget.stock.elf matrix.retarget.experiment.elf
 printf 'retarget: complete guarded native ELF byte-identical\n'
@@ -61,6 +70,7 @@ build_pair matrix.original.lkjir probe matrix.original
 cmp matrix.original.stock.elf matrix.original.experiment.elf
 printf 'pre-optimization image: complete guarded native ELF byte-identical\n'
 # Input-file identity is not canonicalization of arbitrary raw input.
+rm -f noncanonical.elf
 { cat base.selected.lkjir; printf '# trailing comment\n'; } > base.noncanonical.lkjir
 rc=0
 "$experiment" build base.noncanonical.lkjir --no-store --no-opt --entry probe -o noncanonical.elf > noncanonical.out 2> noncanonical.err || rc=$?

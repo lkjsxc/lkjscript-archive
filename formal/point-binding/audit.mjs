@@ -2,6 +2,7 @@
 // Derive operand positions from the production text parser and touched fields
 // from its independent checker's state transitions. Fail closed on source drift.
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 const [stack, bounds, out] = process.argv.slice(2);
 if (!out) throw Error('usage: audit.mjs STACK BOUNDS_LEAN OUTPUT_LEAN');
 const read = p => fs.readFileSync(p, 'utf8');
@@ -9,6 +10,14 @@ const kernel = read(`${stack}/src/check/kernel.lkj`);
 const text = read(`${stack}/src/ir_text.lkj`);
 const docs = read(`${stack}/docs/ir.md`);
 const decoder = read(bounds);
+// Pin the independently inspected compiler source. Unknown effect helpers in a
+// later stack require a new audit, rather than silently escaping the patterns.
+const git = (...args) => execFileSync('git', ['-C', stack, ...args], {encoding:'utf8'}).trim();
+if (git('rev-parse','HEAD') !== 'be4fe391788a97a34fdd28a30cd2a9dd65ee89e2') throw Error('audit stack changed');
+for (const file of ['src/check/kernel.lkj','src/check/kernel/spec_flow.lkj','src/check/kernel/spec_index.lkj','src/ir_text.lkj','docs/ir.md']) {
+  if (git('hash-object',file) !== git('rev-parse','HEAD:'+file)) throw Error('audit source changed: '+file);
+}
+
 function requireThat(ok, why) { if (!ok) throw Error(why); }
 function section(s, start, end) {
   const a = s.indexOf(start); requireThat(a >= 0, `missing ${start}`);
@@ -38,6 +47,37 @@ for (const [start, end, needles] of [
   ['fn forget(', 'fn put(', ['state.live.set(local, false);','state.maybe_live.set(local, false);']],
   ['fn put(', 'fn same_set', ['state.live.set(local, true);','state.maybe_live.set(local, true);']],
 ]) { const part = section(kernel,start,end); for (const n of needles) requireThat(part.includes(n), `${start}: missing ${n}`); }
+// Independent sparse scalar/index analyses expose their own conservative
+// touched slots. The certificate must include their union with admission's
+// initialized/consumed slots, not just the concrete storage writes.
+function flowArms(file) {
+  const source = read(stack+'/src/check/kernel/'+file+'.lkj');
+  const part = section(source, 'fn transfer(state:', '\nfn forward(');
+  const lines = part.split('\n');
+  const starts = lines.map((l,i)=>/^        Op::/.test(l)?i:-1).filter(i=>i>=0);
+  const arms = new Map();
+  for (let i=0;i<starts.length;i++) {
+    const arm = lines.slice(starts[i],starts[i+1]??lines.length).join('\n');
+    const split = arm.indexOf('=>'); requireThat(split>=0,'flow arm has no arrow');
+    for (const m of arm.slice(0,split).matchAll(/Op::([A-Za-z]+)/g)) arms.set(m[1],arm.slice(split+2));
+  }
+  return arms;
+}
+const scalarFlow = flowArms('spec_flow'), indexFlow = flowArms('spec_index');
+const flowOps = {int:'Int',unit:'Unit',read:'Read',borrow:'Borrow','view-range':'ViewRange',assign:'Assign',drop:'Drop',unary:'Unary',binary:'Binary',if:'If',return:'Return',loop:'Loop',break:'Break',continue:'Continue',end:'End'};
+function touched(analysis, op, words, scalar) {
+  let part = analysis.get(flowOps[op]); requireThat(part!==undefined,'no independent flow arm '+op);
+  if(op==='read' && words[2]==='copy') {
+    requireThat(part.includes('if *moving'),'read touch conditional changed');
+    part = part.replace('state.kill(eligible, place.local);','');
+  }
+  if(op==='borrow' && !scalar) {
+    // Shared deref, not a mutable or unprojected borrow.
+    requireThat(part.includes('if *mutable || place.projections.is_empty()'),'borrow touch conditional changed');
+    part = part.replace('state.kill(eligible, place.local);','');
+  }
+  return [...part.matchAll(/state\.kill\(eligible, (?:\*(\w+)|(place\.local))\)/g)].map(m=>m[1]??m[2]);
+}
 const cases = [
   ['int', 'int 11 42'], ['unit','unit 11'], ['drop','drop 12'],
   ['read','read 11 copy 12','copy'], ['read','read 11 move 12','move'],
@@ -58,7 +98,7 @@ for (const [op, sample, flow] of cases) {
   requireThat(docs.includes('`'+op+(sample.includes(' ')?' ':'`')), `missing IR contract ${op}`);
   const words = sample.split(' ');
   const part = checker[op];
-  let written = [], source, dest;
+  let written = [], source, dest, writePositions = [], sourcePosition, destPosition;
   if (part) {
     // The only conditional consume in this fragment is the moving Read.
     let effects = part;
@@ -69,6 +109,7 @@ for (const [op, sample, flow] of cases) {
     const fields = [];
     for (const m of effects.matchAll(/(?:put\(&mut state, \*(\w+), line\)|consume\(&mut state, types, function, (?:\*(\w+)|(place\.local)), line\)|forget\(&mut state, (place\.local)\)|state\.live\.set\((place\.local), true\))/g)) fields.push(m.slice(1).find(Boolean));
     requireThat(fields.length > 0, `no effects extracted for ${op}`);
+    fields.push(...touched(scalarFlow,op,words,true),...touched(indexFlow,op,words,false));
     const parserStart = text.indexOf(`        "${op}" =>`);
     requireThat(parserStart >= 0, `no parser for ${op}`);
     const next = text.indexOf('\n        "', parserStart+1);
@@ -76,18 +117,31 @@ for (const [op, sample, flow] of cases) {
     const fieldIndex = field => {
       const key = field === 'place.local' ? 'place' : field;
       const f = parser.match(new RegExp(`\\b${key}: (?:number|place)\\(words, (\\d+), line\\)`));
-      requireThat(f, `missing parser field ${op}.${field}`); return Number(words[Number(f[1])-1]);
+      requireThat(f, `missing parser field ${op}.${field}`); return Number(f[1])-1;
     };
-    written = [...new Set(fields.map(fieldIndex))];
+    writePositions = [...new Set(fields.map(fieldIndex))].sort((a,b)=>a-b);
+    written = writePositions.map(p=>Number(words[p]));
     requireThat(written.every(Number.isSafeInteger), `bad fields ${op}`);
-    if (flow) { source = fieldIndex(op==='assign'?'src':'place.local'); dest = fieldIndex(op==='assign'?'place.local':'dst'); }
+    if (flow) { sourcePosition = fieldIndex(op==='assign'?'src':'place.local'); destPosition = fieldIndex(op==='assign'?'place.local':'dst'); source = Number(words[sourcePosition]); dest = Number(words[destPosition]); }
   } else {
+    requireThat(touched(scalarFlow,op,words,true).length===0 && touched(indexFlow,op,words,false).length===0,'control touches a slot');
     // These structured edges alter reachability, not concrete slots. Check the
     // production control-arm classification; join effects are not writes.
     requireThat(kernel.includes('Op::If { .. } | Op::Else | Op::End | Op::Loop => {}') &&
       kernel.includes('Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. } => {'), 'control classification drift');
   }
   const list = '['+words.map(x=>JSON.stringify(x)).join(', ')+']';
+  const symbolic = words.map((w,i)=>/^\d+$/.test(w)?'v'+i:JSON.stringify(w));
+  const vars = symbolic.filter(w=>/^v\d+$/.test(w));
+  const symbolList = '['+symbolic.join(', ')+']';
+  const num = p=>' (← Lkj.Input.decimal '+symbolic[p]+'.toList)';
+  const expectedTransfer = flow
+    ? '.'+flow+num(destPosition)+num(sourcePosition)
+    : '.forget ['+writePositions.map(num).join(', ')+']';
+  const rhs = writePositions.length ? '(do return '+expectedTransfer+')' : 'some (.forget [])';
+  const params = vars.length?' ('+vars.join(' ')+' : String)':'';
+  output.push('example'+params+' : decodedAudit '+symbolList+' = '+rhs+' := rfl');
+
   const expected = '['+written.join(', ')+']';
   const directional = flow ? ` && (decodedAudit ${list}).any (fun t => origin [t] ${dest} == some ${source})` : '';
   output.push(`example : ((decodedAudit ${list}).any (fun t => ${expected}.all (fun w => (transferWrites t).contains w))${directional}) = true := by decide`);
