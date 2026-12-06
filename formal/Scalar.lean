@@ -55,9 +55,12 @@ def step (literal : Word → α) (binary : Bin → α → α → α)
     let _ ← s a
     return setSlot s a none
 
+def cleanReturn (s : Slots n α) (result : Fin n) : Bool :=
+  (List.finRange n).all (fun i => i == result || (s i).isNone)
+
 def execute (literal : Word → α) (binary : Bin → α → α → α)
     (result : Fin n) (s : Slots n α) : List (Instr n) → Option α
-  | [] => s result
+  | [] => if cleanReturn s result then s result else none
   | i :: is => do execute literal binary result (← step literal binary s i) is
 
 def denote (p : Body n) : Option Word :=
@@ -105,7 +108,14 @@ private theorem erase_execute (r : Fin n) (s : Slots n Word) (code : List (Instr
     (execute id Bin.eval r s code).map (fun _ => ()) =
       execute (fun _ => ()) (fun _ _ _ => ()) r (erase s) code := by
   induction code generalizing s with
-  | nil => rfl
+  | nil =>
+    have hc : cleanReturn (erase s) r = cleanReturn s r := by
+      unfold cleanReturn
+      congr 1
+      funext i
+      cases h : s i <;> simp [erase, h]
+    simp only [execute, hc]
+    split <;> rfl
   | cons i is ih =>
     simp only [execute, ← erase_step]
     cases h : step id Bin.eval s i with

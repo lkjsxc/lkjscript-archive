@@ -57,3 +57,7 @@ most 6,000 bytes each. Read docs/compiler-rules.md on demand. Record decisions i
 direction, current results and next actions in status, and contracts in docs/ir.md
 and docs/language.md. Record every optimization approach in
 docs/optimization-ledger.md. Git holds other history. Keep other observation ledgers out.
+
+For optional formal witnesses, bind the full selected IR body and emitted bytes
+to the theorem. Identify any file projection, entry setup and ISA assumptions
+when reporting what runs on hardware.
