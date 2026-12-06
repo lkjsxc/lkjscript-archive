@@ -7,7 +7,7 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/sealed-source.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 umask 077
-mkdir "$work/src" "$work/store" "$work/fresh"
+mkdir "$work/src" "$work/store" "$work/fresh" "$work/check-store"
 head -c 32 /dev/urandom > "$work/key"
 cat > "$work/src/types.lkj" <<'LKJ'
 pub struct Private { value: i64 }
@@ -70,6 +70,14 @@ pub fn emit(mut out: Stdout) {
 LKJ
 run() {
     local phase=$1 store=$2
+    case "$phase" in
+        cold|unchanged|same-layout|by-value|changed-layout)
+            "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
+                --store "$work/check-store" --store-key "$work/key" > "$work/check-$phase.log" 2>&1 || { cat "$work/check-$phase.log" >&2; return 1; }
+            printf 'check-only %s ' "$phase"
+            grep '^LKJSCRIPT_UNITS ' "$work/check-$phase.log"
+            ;;
+    esac
     "$compiler" build-units units.lkj --source-dir "$work/src" --library-dir library \
         --store "$store" --store-key "$work/key" --grant out -o "$work/image" --stats > "$work/$phase.log" 2>&1 || { cat "$work/$phase.log" >&2; return 1; }
     [[ $("$work/image") == 42 ]]
