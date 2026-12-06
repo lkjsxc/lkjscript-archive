@@ -702,7 +702,9 @@ may refer to this marked type as an owned child, reference, collection element,
 or indirect callable/interface signature. Dyn witnesses cannot erase it.
 Direct function parameters and results can carry it. The checker refuses
 intrinsic operands/results of this type and payload replacement through its
-place.
+place. Mutable borrows, mutable slice borrows and mutable range views into a
+marked local are refused at acquisition: a callee holding just the mutable
+payload projection could replace it without seeing the marked owner.
 
 Normal drop/drop-if of a live marked local requires the sole field to be
 definitely moved. Dropping its live projected field directly is also refused.
@@ -715,6 +717,12 @@ live path. Trap edges are exempt, as with ordinary cleanup. The flag does not
 establish a protocol's behavioral law, trap freedom, liveness or cross-process
 rollback; those require separate evidence. Backends have no new execution
 operation.
+
+The [ownership proof and runner](../formal/check-obligation.sh) replay the
+token-bearing delivery rows and their controls with Lean 4.19.0. Set `LEAN`
+to the executable and run `bash formal/check-obligation.sh` after bootstrap.
+The [provider-law design](../formal/obligation-provider.md) gives the proposed
+authenticated-unit and compensation checks for this specimen.
 
 ## Interior mutation
 
