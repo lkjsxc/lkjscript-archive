@@ -1,6 +1,6 @@
-# Scalar IR safety and x86-64 return validation
+# Formal witnesses for checked IR
 
-The optional proof in this directory checks one closed, straight-line i64 function called `probe`. Each witness starts with the compiler's own serialized IR and Linux ELF. `check.sh` regenerates both. It verifies the entire selected function and a register-only native region reached after the function's successful stack guard. The command also runs the normal native and interpreter routes.
+The optional Lean suite checks scalar initialization, one native register-only return region, acyclic scalar calls and a restricted lending fragment. Each file witness starts with fresh compiler output. The native validator covers one closed straight-line i64 function named `probe` after a successful stack guard. Direct calls and lending have IR-level proofs and concrete tests on both production engines.
 
 ## Reproduce on Linux x86-64
 
@@ -38,3 +38,5 @@ The scalar runner proves that the sole return admitted by the unfuelled call rul
 The lending runner selects a real call by caller and instruction position. It checks its operand types against the target, interprets the entire shared callee, then checks its inferred input index and projection suffix against the declared leaf. `Lending.file_lending` produces the result on arbitrary valid shared inputs. `Lending.transfer_origin` relates it to the consumed caller slots and return destination. For the ordinary slice closure, `Scope.scoped_origin` binds the returned descriptor to the caller-supplied allocation incarnation of the observed array local. The emitted caller supplies the positions of release and retirement. The small suffix grammar tracks the returned descriptor and refuses retirement while it lives.
 
 The shared theorem covers normal origin transport; path construction assumes any executed index succeeds. It has no heap/bounds model, permission-tag allocator, branch joins or general destruction. The production checker also allows certain shared bound results from immutable static storage. Such producers are outside this fragment. See the [field-contract and owner-opacity design note](field-contracts.md).
+
+The limited mutable proof checks the move-only inner identity in the emitted `FnMut` adapter. `Exclusive.linear_prefix` preserves uniqueness of an existing exclusive descriptor through every executed linear prefix. `Exclusive.exclusive_result` transfers the descriptor, with a bounded deadline, to the destination. It checks path overlap against other live caller slots and the supplied list of all competing external references. It assumes an already valid exclusive input. Creation and reactivation of exclusive loans, writes through them and whole-program alias analysis remain open. The concrete mutable program runs on both engines, and a second borrow of the same storage fails in production.

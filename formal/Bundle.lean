@@ -27,6 +27,12 @@ def parse (lines : List String) : Option Table := do
     "type \"i64\" int 64 signed", "type \"usize\" int 64 unsigned", "type \"u8\" int 8 unsigned", "type \"f64\" f64"])
   return ⟨types, ← blocks [] [] rest⟩
 
+/-- Canonical type labels may contain spaces, including "&mut t3". -/
+def typeWords (line : String) : Option (List String) := do
+  let ["type ", _, suffix] := splitChar '"' line | none
+  let "" :: tokens := words suffix | none
+  return tokens
+
 def localType (line : String) : Option Nat := do
   let ["local", name, ty, mode] := words line | none
   guard (name.toList.head? == some '"' && name.toList.getLast? == some '"')
