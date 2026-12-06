@@ -3,6 +3,7 @@ even honest 0
 even foreign_construct 12
 obligation honest_discharge 0
 obligation foreign_extract 21
+obligation foreign_issuance 32
 vault	nested_read	32
 vault	nested_borrow	35
 vault	nested_whole	0
@@ -18,3 +19,5 @@ choices	choice_test	93
 choices	choice_intrinsic	99
 views origin_leaves 1
 views origin_shorthand 1
+views whole_view_relay 0
+views whole_view_repack 30

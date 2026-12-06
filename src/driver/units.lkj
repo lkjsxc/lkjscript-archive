@@ -468,10 +468,11 @@ fn admit(
         };
         selected_paths.push(selected);
     }
-    let definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths,
+    let mut definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths,
         Some(&crate::units::virtual_prefix(&unit.name)))
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     drop(selected_paths);
+    let template_calls = definitions.take_template_calls();
     let methods = crate::units::method_roots(&unit.name, &source);
     let mut program = elaborate::lower_unit_definitions(definitions, &methods)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
@@ -513,6 +514,14 @@ fn admit(
     drop(projections);
     if exports_local_seal(&program, &imported, &exports, &types) {
         let private = crate::units::private_functions(&unit.name, &source, &instances)?;
+        for call in &template_calls {
+            for binding in &instances[call.target] {
+                if binding.as_str() != plan.entry() && private.contains(binding) {
+                    return Err(format!("{}:{}:{}: E_SEAL generic function {} selects {binding}, which is private to its defining unit. Call an exported nongeneric owner operation.",
+                        call.path, call.line, call.column, call.template));
+                }
+            }
+        }
         exports.retain(|index| {
             let name = &program.functions[*index].name;
             name.as_str() == plan.entry() || !private.contains(name)

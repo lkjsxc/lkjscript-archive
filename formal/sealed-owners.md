@@ -14,7 +14,7 @@ The model assumes ordinary type and loan checking, genuine unit bindings, exact 
 
 A nongeneric struct or enum opts in with `#[sealed]`. A nongeneric `#[must_consume]` struct receives the same representation protection automatically. Marking a generic declaration is refused. An unmarked struct keeps its source visibility and existing template semantics. P3's owner adds one attribute to `Even` to require this stronger checked-IR boundary.
 
-Two ordinary programs determine this choice. An initial all-private-field rule rejected `facts.views.clone()` in the compiler's three-unit checker partition. The derived Clone of `compiler_ir::facts::Facts` inspects fields in a generated body emitted in `compiler_check`. Excluding derives still leaves owner-authored generic functions such as `scaled<T>(e: &Even, tag: T)` and closure-taking methods whose bodies are emitted in a consumer. Both operations can legitimately read a source-private field. An explicit seal tells the author that representation operations must link to nongeneric owner bodies until template provenance is available. A rejected specialization reports its template source location, emitting unit and function, and a direct call or bind location when available.
+Two ordinary programs determine this choice. An initial all-private-field rule rejected `facts.views.clone()` in the compiler's three-unit checker partition. The derived Clone of `compiler_ir::facts::Facts` inspects fields in a generated body emitted in `compiler_check`. Excluding derives still leaves owner-authored generic functions such as `scaled<T>(e: &Even, tag: T)` and closure-taking methods whose bodies are emitted in a consumer. Both operations can legitimately read a source-private field. An explicit seal tells the author that representation operations must link to nongeneric owner bodies until template provenance is available. The owner verifier checks public generic bodies with rigid type parameters and reports a direct representation operation at its source row. A template that calls a nongeneric owner export can pass an opaque value through. If an access first becomes apparent after specialization, the unit checker reports its emitting unit and function, with a direct call or bind location when available.
 
 The current interface records each seal's declaring principal and original type slot, including after sorting exported types and restoring a reexport. This establishes access authority. Client checking still uses the exact representation. In `src/driver/units.lkj`, the reusable record requires the dependency interface identities and the digest of the selected source projections. Those projections include field declarations. In `src/check/kernel/units/encoding.lkj`, the interface digest includes its full projected binary type graph and checked native layouts. Native objects also bind the interface identity through their relocation symbols and object keys.
 
@@ -25,6 +25,11 @@ A smaller checking dependency needs an authenticated public type projection keye
 ## Proposed model and law
 
 An owner may eventually give an immutable sealed value one ghost model. A client could then require two readers of the same value to return that model word. The link would establish the requirement before publishing the selected bodies. `sh formal/check-sealed.sh` checks the earlier Lean prototype for this extension.
+
+The proposed exported law will reference the sealed declaration and an
+owner-exported model key with its checked signature. Linkage must resolve
+that key to one exact owner body before a client can use the law. This
+access rule supplies the nominal identity for that future binding.
 
 ## Declarations and authority
 

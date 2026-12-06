@@ -146,8 +146,32 @@ LKJ
     sed -i '1s/^/#[sealed] /' "$work/src/even.lkj"
     if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
         --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
-    grep -Eq 'even.lkj:[0-9]+:[0-9]+: E_SEAL .*emitted in unit app' "$work/refusal.log"
-    grep -Eq 'referenced by .*app.lkj:' "$work/refusal.log"
+    grep -Eq "even.lkj:[0-9]+:[0-9]+: E_SEAL .*generic function .*$choice" "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
     sed -i '1s/^#\[sealed\] //' "$work/src/even.lkj"
 done
-echo 'ok ordinary generic owners and explicit seal diagnostics'
+# A generic body can call an owner-defined operation on the sealed value.
+cat > "$work/src/even.lkj" <<'LKJ'
+#[sealed] pub struct Even { value: i64 }
+pub fn make(half: i64) -> Even { Even { value: half + half } }
+pub fn value(e: &Even) -> i64 { e.value }
+impl Even {
+    pub fn map<F: Fn(i64) -> i64>(&self, f: F) -> i64 { f(value(self)) }
+}
+LKJ
+run sealed-template-export "$work/store"
+
+# Demand an owner-only diagnostic even when no consumer instantiates anything.
+cat > "$work/src/units.lkj" <<'LKJ'
+const UNITS: &[&str] = &["even=even.lkj"];
+const DEPENDS: &[&str] = &[];
+const ENTRY: &str = "even::main";
+LKJ
+cat > "$work/src/even.lkj" <<'LKJ'
+#[must_consume] pub struct Pending { payload: Vec<i64> }
+pub fn finish<T>(token: Pending, _tag: T) -> Vec<i64> { token.payload }
+pub fn main() {}
+LKJ
+if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
+    --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
+grep -Eq 'even.lkj:2:[0-9]+: E_SEAL .*generic function .*finish' "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
+echo 'ok ordinary generic owners, opaque generic calls and owner-site diagnostics'

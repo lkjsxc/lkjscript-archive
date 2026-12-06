@@ -135,6 +135,7 @@ impl Contracts {
 
 #[derive(Default)]
 pub(super) struct DefinitionEvidence {
+    pub(super) template_calls: Vec<super::UnitTemplateCall>,
     pub(super) methods: MethodSelections,
     pub(super) types: BTreeMap<usize, super::definition_types::DefinitionTypes>,
     pub(super) closures: super::closures::Evidence,
@@ -191,6 +192,7 @@ fn validate_selected(
     if roots.is_empty() && !validate_derives {
         return Ok((
             DefinitionEvidence {
+                template_calls: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: definitions,
@@ -209,6 +211,7 @@ fn validate_selected(
     if roots.is_empty() {
         return Ok((
             DefinitionEvidence {
+                template_calls: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: std::mem::replace(&mut compiler.definition_types, BTreeMap::new()),
@@ -400,17 +403,37 @@ fn validate_selected(
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
+    let mut template_calls = Vec::new();
     match crate::check::check_all(program) {
-        Ok(checked) => {
+        std::result::Result::Ok(checked) => {
+            if !templates.is_empty() && checked.program().types.iter().any(|ty| ty.sealed()) {
+                let mut sources = vec![None; checked.program().functions.len()];
+                for (function, pending) in &compiler.pending_functions {
+                    if let super::PendingFunction::Source(instance) = pending { sources[*function] = Some(instance.source); }
+                }
+                for (function, template) in &templates {
+                    let caller = &checked.program().functions[*function];
+                    for inst in &caller.body {
+                        if let ir::Op::Call { function: target, .. } | ir::Op::Bind { function: target, .. } = &inst.op {
+                            if let Some(target) = sources[*target] {
+                                let file = inst.file.unwrap_or(caller.file);
+                                template_calls.push(super::UnitTemplateCall { template: template.clone(), target,
+                                    path: compiler.file_paths[file].clone(), line: inst.line, column: inst.column });
+                            }
+                        }
+                    }
+                }
+            }
             for mut problem in crate::check::units::template_seal_diagnostics(&checked, &templates) {
                 if let Some(path) = compiler.file_paths.get(problem.file) { problem.path = path.clone(); }
                 problems.push(problem);
             }
         }
-        Err(errors) => { for problem in errors { problems.push(problem); } }
+        std::result::Result::Err(errors) => { for problem in errors { problems.push(problem); } }
     }
     Ok((
         DefinitionEvidence {
+            template_calls,
             methods: std::mem::replace(&mut compiler.method_selections, BTreeMap::new()),
             closures: std::mem::replace(
                 &mut compiler.closures.evidence,

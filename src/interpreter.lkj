@@ -673,6 +673,13 @@ impl<H: Host> Interpreter<'_, H> {
             }
             ir::ReturnSource::Parameter { index, projections } => {
                 let mut ty = *params.get(*index).ok_or_else(|| self.invalid("invalid origin parameter"))?;
+                if projections.is_empty() && ty == result {
+                    if let Some(origins) = &self.origins {
+                        if let Some(Some(owner)) = origins.types.get(result) {
+                            if *owner != origins.functions[id] { return Ok(()); }
+                        }
+                    }
+                }
                 for step in projections {
                     if *step != Projection::Deref { return Err(self.invalid("invalid parameter origin dereference")); }
                     ty = self.reference_type(ty)?.0;

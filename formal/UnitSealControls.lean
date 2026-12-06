@@ -39,6 +39,7 @@ private def expected : List Expected := [
   ⟨"even","foreign_construct",.denied ⟨3,1,"@12:11"⟩ ⟨.construct,7⟩ ⟨"even",7⟩⟩,
   ⟨"obligation","honest_discharge",.admitted⟩,
   ⟨"obligation","foreign_extract",.denied ⟨2,1,"@21:2"⟩ ⟨.destructure,8⟩ ⟨"obligation",8⟩⟩,
+  ⟨"obligation","foreign_issuance",.denied ⟨2,1,"@32:2"⟩ ⟨.construct,8⟩ ⟨"obligation",8⟩⟩,
   ⟨"vault","nested_whole",.admitted⟩,
   ⟨"vault","nested_read",.denied ⟨2,2,"@32"⟩ ⟨.project,7⟩ ⟨"vault",7⟩⟩,
   ⟨"vault","nested_borrow",.denied ⟨2,2,"@35"⟩ ⟨.borrow,7⟩ ⟨"vault",7⟩⟩,

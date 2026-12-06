@@ -176,6 +176,13 @@ private def contractPaths (ts : List Decl) (params : List Nat) (result : Nat)
   return results.flatMap fun resultPath =>
     ((⟨result,resultPath⟩ : Place) :: inputs).map (fun p => (header,p))
 
+/-- A bounded, unprojected parameter origin returning exactly the same imported
+nominal relates whole values. Ordinary loan checking still validates its body. -/
+private def wholeOrigin (ts : List Decl) (params : List Nat) (result : Nat) (origin : List String) : Bool :=
+  match origin, ts[result]? with
+  | ["from",i], some ⟨_,.imported _⟩ => ((n i).bind (fun j => params[j]?)) == some result
+  | _, _ => false
+
 private structure Func where
   signature : List String × List Nat
   body : CheckedBody
@@ -203,8 +210,9 @@ private def function (types : List Decl) (id : Nat) (chunk : List String) : Opti
     return (⟨⟨id,i,token⟩,← rowOp ls ws⟩ : Row)
   guard (!ops.isEmpty || ls.length == params)
   let sig := (header :: leaves,ls.take params)
-  let paths ← contractPaths types sig.2 result header origin leaves
   if ops.isEmpty then return ⟨sig,⟨[]⟩⟩
+  let paths ← if leaves.isEmpty && wholeOrigin types sig.2 result origin then pure []
+    else contractPaths types sig.2 result header origin leaves
   let selectors := paths.zipIdx.map fun ((text,p),i) =>
     (⟨⟨id,i,text⟩,.place .contract p⟩ : Row)
   return ⟨sig,⟨selectors ++ ops⟩⟩
@@ -214,7 +222,7 @@ private structure RawFile where
   types : List Decl
   functions : List Func
 
-private def file (lines : List String) : Option RawFile := do
+private def file (lines : List String) (imported : Option (String × RawFile)) : Option RawFile := do
   let "lkjscript-ir 1" :: rows := lines | none
   let (decls,fns) := rows.span fun s => kind s != some "fn"
   let (typeRows, witnesses) := decls.span (fun r => kind r != some "witness")
@@ -223,7 +231,13 @@ private def file (lines : List String) : Option RawFile := do
     ["type \"i64\" int 64 signed"],["type \"usize\" int 64 unsigned"],["type \"u8\" int 8 unsigned"],["type \"f64\" f64"]])
   let names ← chunks.mapM fun block => do return (← named "type" (← block.head?)).1
   guard (names.eraseDups.length == names.length)
-  let ts ← chunks.mapM typeDecl
+  let raw ← chunks.mapM typeDecl
+  let ts ← match imported with
+    | none => pure raw
+    | some (provider,a) => do
+      guard (chunks.take a.types.length == a.declarations)
+      pure (raw.zipIdx.map fun (d,i) =>
+        if i < a.types.length && d.authority == .local then {d with authority := .imported ⟨provider,i⟩} else d)
   let fs ← (← fnChunks [] [] fns).zipIdx.mapM fun (rs,i) => function ts i rs
   for w in witnesses do
     let "witness" :: "borrowed" :: interface :: payload :: "none" :: methods := words w | none
@@ -238,16 +252,13 @@ IDs to the ORIGINAL provider declaration, independent of spelling. Imported
 signatures must have empty bodies. Both local definition suffixes must be nonempty. -/
 def pair (provider consumer : String) (ownerRows clientRows : List String) : Option (List UnitView) := do
   guard (!provider.isEmpty && !consumer.isEmpty && provider != consumer)
-  let a ← file ownerRows
-  let b ← file clientRows
+  let a ← file ownerRows none
+  let b ← file clientRows (some (provider,a))
   guard (!a.functions.isEmpty && a.functions.all (fun f => !f.body.rows.isEmpty))
-  guard (b.declarations.take a.types.length == a.declarations)
   let (stubs,definitions) := b.functions.splitAt a.functions.length
   guard (stubs.map (·.signature) == a.functions.map (·.signature) && stubs.all (·.body.rows.isEmpty))
   guard (!definitions.isEmpty && definitions.all (fun f => !f.body.rows.isEmpty))
-  let imported := b.types.zipIdx.map fun (d,i) =>
-    if i < a.types.length && d.authority == .local then {d with authority := .imported ⟨provider,i⟩} else d
-  return [⟨⟨provider,a.types⟩,a.functions.map (·.body)⟩,⟨⟨consumer,imported⟩,definitions.map (·.body)⟩]
+  return [⟨⟨provider,a.types⟩,a.functions.map (·.body)⟩,⟨⟨consumer,b.types⟩,definitions.map (·.body)⟩]
 
 inductive Verdict
   | malformed

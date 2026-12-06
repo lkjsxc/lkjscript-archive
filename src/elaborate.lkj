@@ -261,6 +261,14 @@ pub fn elaborate_resolved(source: &a::Program) -> Result<ir::Program> {
     }
 }
 
+/// A resolved direct call or function address in a public template's rigid body.
+pub(crate) struct UnitTemplateCall {
+    pub template: String,
+    pub target: usize,
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+}
 /// Recorded definition constraints and rigid generic evidence. Library definitions
 /// add the same evidence when concrete construction first demands their bodies.
 pub struct TypedDefinitions<'source> {
@@ -269,6 +277,12 @@ pub struct TypedDefinitions<'source> {
     evidence: generic_check::DefinitionEvidence,
     problems: Vec<a::Diagnostic>,
     all_library: bool,
+}
+
+impl<'source> TypedDefinitions<'source> {
+    pub(crate) fn take_template_calls(&mut self) -> Vec<UnitTemplateCall> {
+        std::mem::replace(&mut self.evidence.template_calls, Vec::new())
+    }
 }
 
 fn source_paths(source: &a::Program) -> Vec<String> {

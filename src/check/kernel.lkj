@@ -2126,6 +2126,13 @@ fn seal_contract_path(types: &[Type], denied: &[bool], mut ty: usize,
 // leaf of an aggregate, even when no field is written in its spelling.
 fn seal_signature(types: &[Type], f: &Function, denied: &[bool], line: usize) -> Result<(), Diagnostic> {
     if f.return_source.is_none() { return Ok(()); }
+    // A root bound on the same opaque nominal promises only the supplying
+    // parameter's lifetime, not the identity of any hidden field. Ordinary
+    // provenance checking still verifies every returned leaf against that root.
+    if let Some(ReturnSource::Parameter { index, projections }) = &f.return_source {
+        if projections.is_empty() && *index < f.params && denied[f.result]
+            && local_type(f, *index, line)? == f.result { return Ok(()); }
+    }
     let leaves = dyn_objects::contract(types, f, false)
         .ok_or_else(|| error(line, "E_BORROW", "invalid returned-view contract"))?;
     for leaf in &leaves {
@@ -2179,7 +2186,7 @@ fn seal_instruction(program: &Program, f: &Function, denied: &[bool], inst: &Ins
             Ok(())
         }
         Op::DynCall { callee, slot, .. } => {
-            let formal = dyn_objects::call_signature(program, f, *callee, *slot, line)?;
+            let formal = dyn_objects::declared_call_signature(program, f, *callee, *slot, line)?;
             seal_signature(types, &formal, denied, line)
         }
         Op::ImageRef { dst, .. } => seal_initializer(types, denied, local(*dst)?, line),

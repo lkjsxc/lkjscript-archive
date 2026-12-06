@@ -37,10 +37,7 @@ mod detail {
 }
 pub use self::detail::selected as open;
 pub type FactoryAlias = detail::Named;
-pub fn make_template<T: Copy>(_: T) -> Count { private_factory(42i64) }
-pub fn read_template<T: Copy>(_: T, value: &Count) -> i64 { value.private_read() }
-pub fn path_template<T: Copy>(_: T) -> Count { detail::private_path(42i64) }
-pub fn associated_template<T: Copy>(_: T) -> Count { detail::Factory::private_associated(42i64) }
+pub fn owner_probe() -> i64 { open().read() }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 pub fn main(mut out: Stdout) { let n = crate::state::open().read(); assert_eq!(n, crate::state::FactoryAlias::selected_factory().read()); out.write(format!("{n}\n").as_bytes()); }
@@ -50,17 +47,27 @@ opts=(units.lkj --source-dir "$work/src" --library-dir library --store "$work/st
 [[ $("$work/positive") == 42 ]]
 grep -Eq '^LKJSCRIPT_UNIT_AUTHORITY unit=state function=state::detail::selected ' "$work/log"
 if grep -E '^LKJSCRIPT_UNIT_AUTHORITY unit=state .*private_(factory|read|path|associated)' "$work/log"; then exit 1; fi
-for denied in private_factory private_read private_path private_associated; do
-    if [[ $denied == private_factory ]]; then
-        echo 'pub fn main() -> i64 { crate::state::make_template(0usize).read() }' > "$work/src/app.lkj"
-    elif [[ $denied == private_associated ]]; then
-        echo 'pub fn main() -> i64 { crate::state::associated_template(0usize).read() }' > "$work/src/app.lkj"
-    elif [[ $denied == private_path ]]; then
-        echo 'pub fn main() -> i64 { crate::state::path_template(0usize).read() }' > "$work/src/app.lkj"
-    else
-        echo 'pub fn main() -> i64 { let x = crate::state::open(); crate::state::read_template(0usize, &x) }' > "$work/src/app.lkj"
-    fi
+# An owner exporting sealed state diagnoses its public templates when its
+# own interface is admitted, before any consumer can request an instance.
+cp "$work/src/state.lkj" "$work/state-positive"
+cat > "$work/src/units.lkj" <<'LKJ'
+const UNITS: &[&str] = &["state=state.lkj"];
+const DEPENDS: &[&str] = &[];
+const ENTRY: &str = "state::owner_probe";
+LKJ
+for denied in private_factory private_read private_path private_associated bound_factory; do
+    cp "$work/state-positive" "$work/src/state.lkj"
+    case "$denied" in
+        private_factory) body='pub fn test<T>(_: T) -> Count { private_factory(42i64) }' ;;
+        private_read) body='pub fn test<T>(_: T, value: &Count) -> i64 { value.private_read() }' ;;
+        private_path) body='pub fn test<T>(_: T) -> Count { detail::private_path(42i64) }' ;;
+        private_associated) body='pub fn test<T>(_: T) -> Count { detail::Factory::private_associated(42i64) }' ;;
+        bound_factory) body='pub fn test<T>(_: T) -> Count { let f: &fn(i64) -> Count = &private_factory; f(42i64) }' ;;
+    esac
+    printf '%s\n' "$body" >> "$work/src/state.lkj"
     if "$compiler" check-units "${opts[@]}" > "$work/log" 2>&1; then echo "$denied template admitted" >&2; exit 1; fi
-    grep -E "E_SEAL .*$denied.*private to its defining unit" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    name=$denied
+    if [[ $denied == bound_factory ]]; then name=private_factory; fi
+    grep -Eq "state.lkj:[0-9]+:[0-9]+: E_SEAL generic function .*test selects .*$name.*private to its defining unit" "$work/log" || { cat "$work/log" >&2; exit 1; }
 done
-echo 'ok private unit helpers, visible exports and template call sites'
+echo 'ok private unit helpers, visible exports and owner-side template call/bind diagnostics'

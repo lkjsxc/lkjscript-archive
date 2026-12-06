@@ -33,3 +33,7 @@ refused() {
 }
 refused even foreign_construct 12:11
 refused obligation foreign_extract 21:2
+pair views whole_view_relay
+# A bounded whole-input contract still must establish provenance in the body.
+if "$compiler" check "$fixtures/wrong_view_root.lkjir" --unit-provider "$fixtures/views.lkjir" > "$work/wrong-root" 2>&1; then exit 1; fi
+grep -F 'E_BORROW' "$work/wrong-root"
