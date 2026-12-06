@@ -160,23 +160,29 @@ inductive Verdict where
   | pass | unsupported | refused (site : RowSite)
   deriving DecidableEq, Repr
 
-/-- Report the actual last receiver write for a bad published state. A trap
-    with the wrong identity is attributed to the actual faulting instruction. -/
-def reviewResult (c : Sites) (s : Cached) (out : Option Result) : Verdict := Id.run do
-  let some r := out | return .unsupported
-  if r = expected c s then return .pass
-  match r.control with
-  | .trapped t =>
-    if r.heap.receiver != some s then
-      return (r.heap.lastWrite.map Verdict.refused).getD .unsupported
-    return .refused t.site
-  | _ => return (r.heap.lastWrite.map Verdict.refused).getD .unsupported
+private def methodReturn (p : Program) : Option RowSite := do
+  let fn ← p[1]?
+  let row ← fn.code.getLast?
+  let .ret _ := row.op | none
+  return row.site
 
-theorem witnessRefuses (v : s.valid) (bad : reviewResult c s (method p s) = .refused site) :
+/-- On failure, report a write (even an idempotent one) before the actual
+    trap, or the trap itself when the method never wrote. If a returning
+    method never wrote, its terminal return owns the missed postcondition.
+    The file decoder requires exactly one return, at the end of the method. -/
+def reviewMethod (p : Program) (c : Sites) (s : Cached) : Verdict := Id.run do
+  let some r := method p s | return .unsupported
+  if r = expected c s then return .pass
+  if let some site := r.heap.lastWrite then return .refused site
+  match r.control with
+  | .trapped t => return .refused t.site
+  | .returned _ => return ((methodReturn p).map Verdict.refused).getD .unsupported
+  | .running => return .unsupported
+
+theorem witnessRefuses (v : s.valid) (bad : reviewMethod p c s = .refused site) :
     ¬ Admitted p c := by
   intro admitted
-  rw [(binding admitted s v).1] at bad
-  simp [reviewResult, Id.run] at bad
+  simp [reviewMethod,(binding admitted s v).1,Id.run] at bad
 
 #print axioms witnessRefuses
 def ProviderLaw (rows : List String) (c : Sites) : Prop :=
@@ -195,7 +201,7 @@ structure Claim where
   right : Bool
   deriving DecidableEq, Repr
 
-/-- A probe must actually return through the named use. A lookup on an
+/-- The probe must execute the named use and return normally. A lookup on an
     absent row or an old epoch cannot discharge this client-owned claim. -/
 def clientCheck (p : Program) (c : Claim) : Bool :=
   match run p 3 3 [] {} with

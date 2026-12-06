@@ -28,13 +28,14 @@ There are 256 non-full entries and 256 full entries. At capacity, any low byte i
 | Lost carry | Refuse publication at `(1,27,@13:5)`. Cache 256, reader 0 | The difference is −255. |
 | Partial write | Refuse write `(1,7,@11:9)`. The later panic is `(1,10,@12:9)`; the retained receiver has low byte 1 | `partial.lkj:12: R0016 counter full` |
 | Retarget same-token evidence | Claiming row 7 for the full panic or row 23 for publication refuses | The same files still panic on line 10 or return 1. |
+| No write or same-byte write | A no-op is refused at its return `(1,2,@9:5)`. Writing back the identical byte before the expected panic violates the staged certificate at `(1,7,@11:9)`, although the physical receiver is equal. | No-op returns 0. The same-byte twin reports `touch.lkj:12: R0016 counter full`. |
 | Stale client law | At `(3,12,@23:5)` the right operand came from read call 4, epoch 1. The left came from call 10, epoch 2. Only the left operand discharges a current observation | The arithmetic returns 1. |
 
 The runner compares exact path, line, message, exit status, stdout and stderr. Successful executions print a value. The engines do not consume the external law claim or expose the aborted caller's memory. Their diagnostics show the source line; the checked IR distinguishes ordinals even on the same line and column.
 
 ## Production boundary
 
-The external proof still trusts the file/quotation bridge, ordinary production admission, correspondence of the modeled operations to the interpreter and runtime, resource success, native optimization and lowering, and the diagnostic renderer. It binds the admitted original image, as serialized by `ir`. Native can select a different rechecked image. On these four inputs, the runner also compares the profiled build's selected IR byte-for-byte against the quote input. That measurement covers this producer and build configuration. Machine code, padding and allocation generations remain outside the theorem.
+The external proof still trusts the file/quotation bridge, ordinary production admission, correspondence of the modeled operations to the interpreter and runtime, resource success, native optimization and lowering, and the diagnostic renderer. It binds the admitted original image, as serialized by `ir`. Native can select a different rechecked image. On these six inputs, the runner also compares the profiled build's selected IR byte-for-byte against the quote input. That measurement covers this producer and build configuration. Machine code, padding and allocation generations remain outside the theorem.
 
 At E0/slice 1, `build-units` would resolve the authenticated consumer, import slot, provider principal, export and universal proposition against the actual final `CheckedUnit` graph and layout. Replay must bind the constructor, reader, method, exact use/loan and reachable cleanup. Recheck after graph changes or justify preservation through selection of an optimized image. Publish only after all required laws discharge, keeping the prior image on failure.
 

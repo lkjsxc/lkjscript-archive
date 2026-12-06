@@ -38,12 +38,17 @@ sed 's/if s.cache == 256i64 { panic!("counter full"); }/if s.cache == 256i64 {\
         panic!("counter full");\
     }/' "$tmp/full.lkj" > "$tmp/partial.lkj"
 
-for scenario in Good Full Lost Partial; do
+sed '/^pub fn increment(/,/^}/c\pub fn increment(s: &mut Counter) { }' "$src" > "$tmp/noop.lkj"
+sed 's/s.low = 1u8;/s.low = s.low;/' "$tmp/partial.lkj" > "$tmp/touch.lkj"
+
+for scenario in Good Full Lost Partial Noop Touch; do
     case $scenario in
         Good) file=$src; result=1; line=0;;
         Full) file=$tmp/full.lkj; result=0; line=10;;
         Lost) file=$tmp/lost.lkj; result=-255; line=0;;
         Partial) file=$tmp/partial.lkj; result=0; line=12;;
+        Noop) file=$tmp/noop.lkj; result=0; line=0;;
+        Touch) file=$tmp/touch.lkj; result=0; line=12;;
     esac
     ir="$tmp/$scenario.lkjir"
     "$compiler" ir "$file" --no-store -o "$ir"
@@ -107,4 +112,5 @@ EOF
 done
 wait_batch
 compile CounterControls formal/CounterControls.lean
+compile CounterExitControls formal/CounterExitControls.lean
 echo 'sealed counter: complete physical domain, located refusal controls and both engines checked'
