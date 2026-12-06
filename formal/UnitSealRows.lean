@@ -246,17 +246,18 @@ private def file (lines : List String) (imported : Option (String × RawFile)) :
     guard ((← n payload) < ts.length && !methods.isEmpty && (← methods.mapM n).all (· < fs.length))
   return ⟨chunks,ts,fs⟩
 
-/-- Control-specific raw slot maps are the identity: compare the entire shared type
-prefix and the complete ordered prefix of imported signatures, then bind local
-IDs to the ORIGINAL provider declaration, independent of spelling. Imported
-signatures must have empty bodies. Both local definition suffixes must be nonempty. -/
+/-- Controls retain the raw type prefix. Function imports can be a subset of
+the provider's exports. Match every bodyless stub to its complete owner signature.
+Local function IDs refer to the candidate's own table. -/
 def pair (provider consumer : String) (ownerRows clientRows : List String) : Option (List UnitView) := do
   guard (!provider.isEmpty && !consumer.isEmpty && provider != consumer)
   let a ← file ownerRows none
   let b ← file clientRows (some (provider,a))
   guard (!a.functions.isEmpty && a.functions.all (fun f => !f.body.rows.isEmpty))
-  let (stubs,definitions) := b.functions.splitAt a.functions.length
-  guard (stubs.map (·.signature) == a.functions.map (·.signature) && stubs.all (·.body.rows.isEmpty))
+  let (stubs,definitions) := b.functions.span (·.body.rows.isEmpty)
+  let imports := stubs.map (·.signature)
+  let exports := a.functions.map (·.signature)
+  guard (!imports.isEmpty && imports.eraseDups.length == imports.length && imports.all exports.contains)
   guard (!definitions.isEmpty && definitions.all (fun f => !f.body.rows.isEmpty))
   return [⟨⟨provider,a.types⟩,a.functions.map (·.body)⟩,⟨⟨consumer,b.types⟩,definitions.map (·.body)⟩]
 

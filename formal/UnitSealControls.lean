@@ -54,7 +54,9 @@ private def expected : List Expected := [
   ⟨"choices","choice_test",.denied ⟨2,2,"@93"⟩ ⟨.matchTag,9⟩ ⟨"choices",9⟩⟩,
   ⟨"choices","choice_intrinsic",.denied ⟨2,1,"@99"⟩ ⟨.intrinsic,9⟩ ⟨"choices",9⟩⟩,
   ⟨"views","origin_leaves",.denied ⟨1,1,"return-leaf 0 exact 0 field 0"⟩ ⟨.contract,9⟩ ⟨"views",9⟩⟩,
-  ⟨"views","origin_shorthand",.denied ⟨1,1,"fn \"hidden\" 1 8 from 0"⟩ ⟨.contract,9⟩ ⟨"views",9⟩⟩]
+  ⟨"views","origin_shorthand",.denied ⟨1,1,"fn \"hidden\" 1 8 from 0"⟩ ⟨.contract,9⟩ ⟨"views",9⟩⟩,
+  ⟨"views","whole_view_relay",.admitted⟩,
+  ⟨"views","whole_view_repack",.denied ⟨3,0,"@30"⟩ ⟨.project,9⟩ ⟨"views",9⟩⟩]
 
 /-- Any omitted, extra, stale, duplicated or differently located case fails the equality.
 Permuting manifest rows preserves the certificate. -/
@@ -68,6 +70,13 @@ theorem no_self_import :
     (do let a ← UnitSealCases.files.lookup "even"; let b ← UnitSealCases.files.lookup "honest"
         return verdict "even" "even" a b) = some .malformed := by decide +kernel
 
+/-- Production loan checking rejects the returned second parameter. A whole-root
+transfer with that unrelated origin has no instruction-level field access. -/
+theorem wrong_origin_is_a_distinct_check :
+    (do let a ← UnitSealCases.files.lookup "views"; let b ← UnitSealCases.files.lookup "wrong_view_root"
+        return verdict "views" "client" a b) = some .admitted := by decide +kernel
+
+#print axioms wrong_origin_is_a_distinct_check
 #print axioms all_manifest_cases
 #print axioms no_self_import
 end UnitSealControls

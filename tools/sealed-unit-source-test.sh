@@ -75,6 +75,13 @@ run() {
     [[ $("$work/image") == 42 ]]
     printf '%s ' "$phase"
     grep '^LKJSCRIPT_UNITS ' "$work/$phase.log"
+    case "$phase" in
+        by-value|changed-layout|changed-layout-cold)
+            awk -v phase="$phase" '/^LKJSCRIPT_UNIT_DETAIL name=app / {
+                for (i=1; i<=NF; ++i) if ($i ~ /^object_code_bytes=/) print phase, "app", $i
+            }' "$work/$phase.log"
+            ;;
+    esac
 }
 run cold "$work/store"
 run unchanged "$work/store"
