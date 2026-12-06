@@ -22,6 +22,8 @@ fn body(value: i64) -> ir::Program {
 pub fn main(mut out: Stdout) {
     let valid = body(42);
     let checked = check::check_all(valid.clone()).unwrap();
+    assert_eq!(check::check_all(ir_binary::read(&ir_binary::write(&valid)).unwrap()).unwrap().program(), &valid);
+    assert_eq!(check::check_all(ir_text::read(&ir_text::write(&valid)).unwrap()).unwrap().program(), &valid);
     let (equal, reused) = check::recheck_all(&checked, valid.clone()).unwrap();
     assert_eq!(reused, 1usize);
     assert_eq!(equal.program(), checked.program());
@@ -44,6 +46,14 @@ pub fn main(mut out: Stdout) {
         for key in prepared.keys().all() { attacker.put("check", key, b"ok"); }
         assert_eq!(check::check_all_cached(prepared, &mut attacker).err().unwrap(), expected);
         assert_eq!(attacker.hits, 0usize);
+        let packed_input = reuse::Prepared::new(bad.clone());
+        let mut packed = reuse::Records::packed(&producer, &secret, "check", packed_input.keys().graph());
+        for key in packed_input.keys().all() { packed.put("check", key, b"ok"); }
+        let envelope = packed.sealed_pack().unwrap();
+        let mut packed_replay = reuse::Records::packed(&producer, &secret, "check", packed_input.keys().graph());
+        assert!(packed_replay.load_pack(&envelope.bytes));
+        assert_eq!(check::check_all_cached(packed_input, &mut packed_replay).err().unwrap(), expected);
+        assert_eq!(packed_replay.hits, 0usize);
         let mut replay = reuse::Records::new(&producer, &secret);
         for record in attacker.pending() {
             assert!(replay.load(&record.namespace, &record.key, &record.bytes));

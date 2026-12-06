@@ -36,3 +36,6 @@ reject cached 'E_PRIVACY' 'fn forge(value: check::CheckedProgram, keys: reuse::K
 reject receipt 'E_PRIVACY' 'fn forge() -> check::units::InterfaceReceipt { check::units::InterfaceReceipt { digest: [0u8; 32] } }'
 reject restore 'E_PRIVACY' 'fn forge(domain: &reuse::ProofDomain, payload: reuse::VerifiedPayload) -> Option<check::units::Interface> { check::units::Interface::restore_driver(domain, "p", "i", &[], payload) }'
 echo 'check admission A/B compile-time attacks refused'
+
+reject unit-field 'E_PRIVACY' 'fn forge(value: check::units::CheckedUnit) -> ir::Program { value.program }'
+reject interface-field 'E_PRIVACY' 'fn forge(value: check::units::Interface) -> ir::Program { value.program }'

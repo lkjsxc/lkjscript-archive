@@ -28,6 +28,38 @@ struct Record {
     requires: Option<Vec<String>>,
 }
 fn problem(detail: &str) -> String { format!("E_UNIT_SOURCE {detail}") }
+fn csv(values: &[String]) -> String {
+    let mut result = String::new();
+    for value in values {
+        if !result.is_empty() { result.push_str(","); }
+        result.push_str(value);
+    }
+    result
+}
+// Optional observational receipts; no count is used to authorize a cache hit.
+fn detail(world: &mut World, interface: &Interface, record: &Record, reused: bool,
+    checked_bodies: usize, object: Option<&crate::native::units::Object>) {
+    let mut dependencies: Vec<String> = Vec::new();
+    for value in &record.dependencies { dependencies.push(format!("{}:{}", value.name, value.identity)); }
+    let (object_digest, object_key, object_bytes) = match object {
+        Some(value) => (sha256::hex_digest(&value.encode()), value.key().to_string(), value.bytes()),
+        None => ("-".to_string(), "-".to_string(), 0usize),
+    };
+    let disposition = if reused { "reused" } else { "checked" };
+    world.stderr().write(format!("LKJSCRIPT_UNIT_DETAIL name={} disposition={disposition} checked_bodies={checked_bodies} input={} sources={} interface={} body={} projection={} dependency_sources={} dependencies={} object={} object_key={} object_code_bytes={object_bytes}\n",
+        record.name, record.input, sha256::hex_digest(&record.inputs), record.interface, interface.body_identity(),
+        record.projection, record.dependency_sources, csv(&dependencies), object_digest, object_key).as_bytes());
+    for (index, function) in interface.program().functions.iter().enumerate() {
+        if !interface.defined(index) { continue; }
+        let Some(bound) = &function.authority else { continue; };
+        let mut host: Vec<String> = Vec::new();
+        for operation in interface.effects(index) {
+            if ir::authority_operation(operation) { host.push(operation.clone()); }
+        }
+        world.stderr().write(format!("LKJSCRIPT_UNIT_AUTHORITY unit={} function={} declared=\"{}\" host=\"{}\"\n",
+            record.name, function.name, csv(&bound.operations), csv(&host)).as_bytes());
+    }
+}
 fn maximum(stats: &mut Stats, name: &str, value: usize) {
     let prior = stats.counts.get(&name.to_string()).copied().unwrap_or(0usize);
     if value > prior { stats.count(name, value); }
@@ -623,6 +655,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
             Some((interface, record, evidence, body)) => {
                 record_review(review, &interface, evidence)?;
                 if let Some(rows) = bodies { rows.insert(record.name.clone(), body.unwrap()); }
+                if options.stats { detail(world, &interface, &record, true, 0usize, object.as_ref()); }
                 reused += 1usize; record
             }
             None => {
@@ -640,6 +673,13 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                     memo.store.as_mut().unwrap().put(crate::native::units::namespace(), &key, &generated.encode());
                     object = Some(generated);
                     emitted += 1usize;
+                }
+                if options.stats {
+                    let mut checked_bodies = 0usize;
+                    for index in 0usize..unit.program().functions.len() {
+                        if !unit.imported(index) { checked_bodies += 1usize; }
+                    }
+                    detail(world, unit.interface(), &record, false, checked_bodies, object.as_ref());
                 }
                 memo.store.as_mut().unwrap().put(RECORDS, &request, &record.encode());
                 record

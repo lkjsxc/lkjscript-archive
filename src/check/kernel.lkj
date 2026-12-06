@@ -9,6 +9,7 @@ pub struct CheckedProgram {
     program: Program,
 }
 impl CheckedProgram {
+    #[authority()]
     pub fn program(&self) -> &Program { &self.program }
 }
 
@@ -18,14 +19,18 @@ pub struct Checked {
     keys: Option<crate::reuse::Keys>,
 }
 impl Checked {
+    #[authority()]
     pub fn uncached(checked: CheckedProgram) -> Self {
         Self { checked, keys: None }
     }
     fn cached(checked: CheckedProgram, keys: crate::reuse::Keys) -> Self {
         Self { checked, keys: Some(keys) }
     }
+    #[authority()]
     pub fn program(&self) -> &Program { self.checked.program() }
+    #[authority()]
     pub fn checked(&self) -> &CheckedProgram { &self.checked }
+    #[authority()]
     pub fn keys(&self) -> Option<&crate::reuse::Keys> { self.keys.as_ref() }
 }
 
@@ -37,9 +42,11 @@ pub struct Selection {
     rejected: bool,
 }
 impl Selection {
+    #[authority()]
     pub fn unchanged(original: Checked) -> Self {
         Self { original, optimized: None, rejected: false }
     }
+    #[authority()]
     pub fn after_check(
         original: Checked, candidate: Result<Checked, Vec<crate::diagnostic::Diagnostic>>,
     ) -> Self {
@@ -48,11 +55,15 @@ impl Selection {
             Err(_) => Self { original, optimized: None, rejected: true },
         }
     }
+    #[authority()]
     pub fn original(&self) -> &Checked { &self.original }
+    #[authority()]
     pub fn native(&self) -> &Checked {
         match &self.optimized { Some(checked) => checked, None => &self.original }
     }
+    #[authority()]
     pub fn optimized(&self) -> bool { self.optimized.is_some() }
+    #[authority()]
     pub fn rejected(&self) -> bool { self.rejected }
 }
 
@@ -63,6 +74,7 @@ mod image_data;
 mod spec_contracts;
 mod spec_flow;
 mod spec_index;
+#[authority()]
 pub fn proved_result_lower_bounds(checked: &CheckedProgram, function: usize) -> Vec<(usize, u64, u64)> {
     spec_contracts::proved_result_lower_bounds(checked, function)
 }
@@ -82,6 +94,7 @@ pub struct CallRequiresProof {
     pub minimum: u64,
     pub evidence: RequiresEvidence,
 }
+#[authority()]
 pub fn proved_call_requires(checked: &CheckedProgram, caller: usize) -> Vec<CallRequiresProof> {
     spec_contracts::proved_call_requires(checked, caller)
 }
@@ -96,6 +109,7 @@ pub struct IndexBoundsProof {
     pub minimum: u64,
     pub evidence: IndexBoundsEvidence,
 }
+#[authority()]
 pub fn proved_index_bounds(checked: &CheckedProgram, function: usize) -> Vec<IndexBoundsProof> {
     spec_index::proofs(checked, function)
 }
@@ -4326,16 +4340,19 @@ fn check_pure_bindings(program: &Program) -> Result<(), Diagnostic> {
     units::effects::check(program, &vec![false; program.functions.len()], &operations)
 }
 /// Conservative checked operation closures, including unreachable text and cleanup.
+#[authority()]
 pub fn authority_summaries(checked: &CheckedProgram) -> Vec<Vec<String>> {
     let program = checked.program();
     units::effects::derive(program, &vec![false; program.functions.len()], vec![Vec::new(); program.functions.len()])
 }
+#[authority()]
 pub fn authority_fact(function: &Function, operations: &[String]) -> String {
     units::effects::describe(function, operations)
 }
 
 /// The shared type/signature graph must be valid before independent body checks.
 /// An error list never contains CheckedProgram authority and cannot reach emit.
+#[authority()]
 pub fn check_all(program: Program) -> Result<CheckedProgram, Vec<Diagnostic>> {
     check_structure(&program).map_err(|problem| vec![problem])?;
     let mut problems = Vec::new();
@@ -4355,6 +4372,7 @@ pub fn check_all(program: Program) -> Result<CheckedProgram, Vec<Diagnostic>> {
 
 /// Recheck transformed IR against an immutable, already admitted original.
 /// The returned count covers only independently compared whole-function proofs.
+#[authority()]
 pub fn recheck_all(
     original: &CheckedProgram,
     program: Program,
@@ -4364,6 +4382,7 @@ pub fn recheck_all(
 
 /// Raw records are transport, not admission. Every body is checked.
 /// Keep the exact owned key pairing for downstream data caches.
+#[authority()]
 pub fn check_all_cached(
     prepared: crate::reuse::Prepared,
     _records: &mut crate::reuse::Records,
@@ -4374,6 +4393,7 @@ pub fn check_all_cached(
 }
 
 /// Reuse only exact bodies from an already admitted in-process original.
+#[authority()]
 pub fn recheck_all_cached(
     original: &CheckedProgram,
     prepared: crate::reuse::Prepared,
@@ -4423,6 +4443,7 @@ fn check_reusing_proof(
     }
 }
 
+#[authority()]
 pub fn check(program: Program) -> Result<CheckedProgram, Diagnostic> {
     check_all(program).map_err(|problems| {
         problems
