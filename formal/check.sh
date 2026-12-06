@@ -111,3 +111,6 @@ if project pair "$tmp/mixed.lkjir" "$tmp/shifted.elf" "$tmp/Shifted.lean" > "$tm
 fi
 grep -F 'unrecognized entry dispatch' "$tmp/location" >/dev/null
 echo 'ok swapped IR/ELF pair and shifted ELF entry refused'
+
+sh formal/check-calls.sh
+sh formal/check-lending.sh
