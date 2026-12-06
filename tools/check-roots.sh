@@ -17,7 +17,7 @@ else
     set -- src/main.lkj witness/bridge/main.rs witness/build.rs
 fi
 awk -v mode="$mode" '
-# Only declarations, wrapper includes and the producer array are inventoried.
+# Only root bindings, wrapper includes and the producer array are inventoried.
 # Tokenize comments/literals once so formatting cannot invent or hide bindings.
 function fail(message) { print message > "/dev/stderr"; bad = 1 }
 function ident(value) { return value ~ /^[A-Za-z_][A-Za-z_0-9]*$/ }
@@ -71,6 +71,11 @@ function register(role, name) {
     else bridge[name] = 1
 }
 function imports(start, end, role,    namespace, p, last, source, binding) {
+    # The native roots expose the driver nested inside the checker scope.
+    if (role != "bridge" && end == start + 3 && token[start] == "check" &&
+        token[start + 1] == "::" && token[start + 2] == "driver") {
+        register(role, "driver"); return
+    }
     namespace = role == "bridge" ? "lkjscript" : "std"
     if (token[start] != namespace || token[start + 1] != "::") return
     p = start + 2; last = end - 1
