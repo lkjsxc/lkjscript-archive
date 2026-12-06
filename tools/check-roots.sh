@@ -14,7 +14,7 @@ cd "${1:-$(dirname "$0")/..}"
 if [ "$mode" = native ]; then
     set -- src/main.lkj src/programs_admission_main.lkj
 else
-    set -- src/main.lkj witness/bridge/main.rs witness/build.rs
+    set -- src/main.lkj witness/bridge/lib.rs witness/build.rs
 fi
 awk -v mode="$mode" '
 # Only root bindings, wrapper includes and the producer array are inventoried.
@@ -71,12 +71,12 @@ function register(role, name) {
     else bridge[name] = 1
 }
 function imports(start, end, role,    namespace, p, last, source, binding) {
-    # The native roots expose the driver nested inside the checker scope.
-    if (role != "bridge" && end == start + 3 && token[start] == "check" &&
+    # The roots reference the driver nested inside the checker scope.
+    if (end == start + 3 && token[start] == "check" &&
         token[start + 1] == "::" && token[start + 2] == "driver") {
         register(role, "driver"); return
     }
-    namespace = role == "bridge" ? "lkjscript" : "std"
+    namespace = role == "bridge" ? "language" : "std"
     if (token[start] != namespace || token[start + 1] != "::") return
     p = start + 2; last = end - 1
     if (token[p] == "{") {
@@ -186,11 +186,9 @@ function producers(    i, j, start, end, table_end, tables, entries, file, name)
                 fail(current ": malformed wrapper producer tuple"); return
             }
             entries++
-            # The language wrapper is consumed by witness/bridge/lib.rs.
-            if (!(file == "lib.rs" && name == "language")) {
-                if (!ident(name) || file != name ".rs") fail(current ": wrapper " name " has mismatched source " file)
-                produced[name] = 1
-            }
+            if (!ident(name) || (file != name ".rs" && !(file == "lib.rs" && name == "language")))
+                fail(current ": wrapper " name " has mismatched source " file)
+            produced[name] = 1
             if (j < table_end) j++
         }
         i = table_end
@@ -201,7 +199,7 @@ function finish_file() {
     if (block || quoted || raw != "") fail(current ": unterminated comment or literal")
     if (current == "src/main.lkj") roots("main")
     else if (current == "src/programs_admission_main.lkj") roots("admission")
-    else if (current == "witness/bridge/main.rs") roots("bridge")
+    else if (current == "witness/bridge/lib.rs") roots("bridge")
     else if (current == "witness/build.rs") producers()
 }
 BEGIN { apostrophe = sprintf("%c", 39) }
@@ -221,11 +219,10 @@ END {
         for (m in admission) if (!(m in main)) fail("src/programs_admission_main.lkj: module " m " is absent from src/main.lkj")
     } else {
         if (!producer_parsed) fail("witness/build.rs: no single nonempty producer table parsed; refusing a vacuous check")
-        # facts is library-private. Extra bridge helpers are intentional; Cargo
-        # checks their definitions, while generated wrapper pairing is symmetric.
-        for (m in main) if (m != "facts" && !(m in bridge)) fail("witness/bridge/main.rs: missing driver-root module " m)
+        # Cargo checks the bridge definitions and the generated wrapper pairing is symmetric.
+        for (m in main) if (!(m in bridge)) fail("witness/bridge/lib.rs: missing driver-root module " m)
         for (m in included) if (!(m in produced)) fail("witness/build.rs: no producer for included " m "-module.rs")
-        for (m in produced) if (!(m in included)) fail("witness/bridge/main.rs: produced " m "-module.rs is not included")
+        for (m in produced) if (!(m in included)) fail("witness/bridge/lib.rs: produced " m "-module.rs is not included")
     }
     if (bad) exit 1
 }' "$@"

@@ -4,6 +4,7 @@
 use std::env;
 use std::fs;
 use std::io;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 // Rebind one source-library helper while preserving embedded source and comments.
@@ -91,15 +92,14 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if input.ends_with("src/lib.lkj") {
         out = out.replace("pub use std::sha256;", "#[path = \"../library/sha256.lkj\"]\npub mod sha256;");
     }
+    if input.ends_with("src/check.lkj") {
+        out.push_str("\n#[path = \"driver.rs\"]\npub(crate) mod driver;\n");
+    }
     if input.ends_with("src/store.lkj") {
-        out = out.replace("reuse::ProofDomain::new(", "crate::proof_domain(");
         for module in ["budget", "budget_io", "budget_host"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"store/{module}.rs\"]\nmod {module};\n"));
         }
-    }
-    if input.ends_with("src/store/budget_io.lkj") {
-        out = out.replace("reuse::seal_header(", "crate::seal_header(");
     }
     for module in ["budget", "budget_host"] {
         if input.ends_with(format!("src/store/{module}.lkj")) {
@@ -143,6 +143,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
         }
     }
     if input.ends_with("src/driver.lkj") {
+        out.push_str("\nuse crate::host::{Child, Clock, Directory, File, Listener, Process, World};\n");
         for module in ["structure", "units", "help"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"driver/{module}.rs\"]\nmod {module};\n"));
@@ -168,28 +169,6 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if structural || input.ends_with("src/semantic_facts.lkj") {
         out = out.replace("std::str::trim_ascii(", "crate::trim_source_ascii(");
     }
-    // The witness splits one source crate into a Rust library and binary.
-    // Expose only the crate-local declarations used across that artificial boundary.
-    for (file, item) in [
-        ("src/elaborate.lkj", "fn lower_unit_definitions("),
-        ("src/elaborate/semantic.lkj", "fn function_origin("),
-        ("src/authority.lkj", "fn manifest_program("),
-        ("src/child_image.lkj", "fn manifest_program("),
-        ("src/check.lkj", "mod refactor_equivalence;"),
-        ("src/check/units.lkj", "fn review_layouts("),
-        ("src/names.lkj", "fn split_origin("),
-        ("src/names.lkj", "fn without_origin("),
-        ("src/names.lkj", "fn binding_family("),
-        ("src/generics.lkj", "mod const_arguments;"),
-        ("src/generics/const_arguments.lkj", "fn declared("),
-    ] {
-        if input.ends_with(file) {
-            out = out.replace(&format!("\npub(crate) {item}"), &format!("\npub {item}"));
-        }
-    }
-    if input.ends_with("src/check/units.lkj") {
-        out = out.replace("\n    pub(crate) fn operations(", "\n    pub fn operations(");
-    }
     bind_directory_identity(&out)
 }
 
@@ -200,7 +179,12 @@ fn mirror(source: &Path, destination: &Path, rust_modules: bool) -> io::Result<(
     for entry in entries {
         let input = entry.path();
         let output = destination.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            // The native roots mount the original driver inside the checker.
+            // The Rust bridge compiles the original paths directly.
+            symlink(fs::read_link(&input)?, &output)?;
+        } else if kind.is_dir() {
             mirror(&input, &output, rust_modules)?;
         } else {
             fs::copy(&input, &output)?;
@@ -222,7 +206,7 @@ fn main() -> io::Result<()> {
         mirror(&root.join(name), &source.join(name), name == "src")?;
     }
     for (file, module) in [("lib.rs", "language"), ("embedded.rs", "embedded"),
-        ("meaning.rs", "meaning"), ("semantic_store.rs", "semantic_store"), ("semantic_query.rs", "semantic_query"), ("units.rs", "units"),
+        ("semantic_store.rs", "semantic_store"), ("semantic_query.rs", "semantic_query"), ("units.rs", "units"),
         ("residual.rs", "residual")] {
         let path = source.join("src").join(file);
         fs::write(
