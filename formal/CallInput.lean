@@ -21,10 +21,12 @@ private def function (block : List String) : Option Function := do
   let ["return", r] ← Bundle.opWords ret | none
   return ⟨name, arity, locals.length, ← earlier.reverse.mapM (stmt locals.length), ← slot locals.length r⟩
 
+def parseFunctions (lines : List String) : Option (List Function) := do
+  (← Bundle.parse lines).bodies.mapM function
+
 def parseProgram (lines : List String) : Option (List Function) := do
-  let fs ← (← Bundle.parse lines).bodies.mapM function
-  guard (closedGraph fs)
-  return fs
+  let fs ← parseFunctions lines
+  if closedGraph fs then some fs else none
 
 /-- Check the asserted symbolic result on the whole parsed file and selected
     function. Failing to parse or execute never validates a contract. -/
