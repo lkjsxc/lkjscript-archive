@@ -1,6 +1,7 @@
 //! Operators are ordinary source contracts and checked source calls.
-//! This slice gives AddAssign its standard omitted-argument Self RHS; explicit
-//! heterogeneous AddAssign<Rhs> and trait parameter defaults are not admitted.
+//! Arithmetic and bitwise traits use Self RHS unless they declare an explicit
+//! Rhs parameter (Div, Shl, Shr). Assignment traits use Self RHS. Operator laws
+//! are separate client requirements; these signatures do not assert them.
 pub use crate::range::{Bound, Range, RangeFrom, RangeTo, RangeToInclusive,
     RangeFull, RangeInclusive, RangeBounds};
 
@@ -28,6 +29,70 @@ pub trait Shr<Rhs>: Sized {
 pub trait Div<Rhs>: Sized {
     type Output;
     fn div(self, rhs: Rhs) -> Self::Output;
+}
+
+pub trait Add: Sized {
+    type Output;
+    fn add(self, rhs: Self) -> Self::Output;
+}
+pub trait Sub: Sized {
+    type Output;
+    fn sub(self, rhs: Self) -> Self::Output;
+}
+pub trait Mul: Sized {
+    type Output;
+    fn mul(self, rhs: Self) -> Self::Output;
+}
+pub trait Rem: Sized {
+    type Output;
+    fn rem(self, rhs: Self) -> Self::Output;
+}
+pub trait BitOr: Sized {
+    type Output;
+    fn bitor(self, rhs: Self) -> Self::Output;
+}
+pub trait BitAnd: Sized {
+    type Output;
+    fn bitand(self, rhs: Self) -> Self::Output;
+}
+pub trait BitXor: Sized {
+    type Output;
+    fn bitxor(self, rhs: Self) -> Self::Output;
+}
+pub trait Neg: Sized {
+    type Output;
+    fn neg(self) -> Self::Output;
+}
+pub trait Not: Sized {
+    type Output;
+    fn not(self) -> Self::Output;
+}
+pub trait SubAssign: Sized {
+    fn sub_assign(&mut self, rhs: Self);
+}
+pub trait MulAssign: Sized {
+    fn mul_assign(&mut self, rhs: Self);
+}
+pub trait DivAssign: Sized {
+    fn div_assign(&mut self, rhs: Self);
+}
+pub trait RemAssign: Sized {
+    fn rem_assign(&mut self, rhs: Self);
+}
+pub trait BitOrAssign: Sized {
+    fn bitor_assign(&mut self, rhs: Self);
+}
+pub trait BitAndAssign: Sized {
+    fn bitand_assign(&mut self, rhs: Self);
+}
+pub trait BitXorAssign: Sized {
+    fn bitxor_assign(&mut self, rhs: Self);
+}
+pub trait ShlAssign: Sized {
+    fn shl_assign(&mut self, rhs: Self);
+}
+pub trait ShrAssign: Sized {
+    fn shr_assign(&mut self, rhs: Self);
 }
 
 // Primitive bodies use the existing primitive operation vocabulary.
@@ -235,3 +300,48 @@ impl Div<f32> for f32 {
     type Output = f32;
     fn div(self, rhs: f32) -> f32 { self / rhs }
 }
+
+// Each implementation delegates to the existing primitive instruction. The
+// primitive expression path wins before source selection, so these bodies do
+// not recurse and do not replace checked overflow or shift semantics.
+macro_rules! scalar_binary_operator {
+    ($contract:ident, $method:ident, $operator:tt; $($scalar:ty),+) => {
+        $(impl $contract for $scalar {
+            type Output = $scalar;
+            fn $method(self, rhs: $scalar) -> $scalar { self $operator rhs }
+        })+
+    };
+}
+macro_rules! scalar_assign_operator {
+    ($contract:ident, $method:ident, $operator:tt; $($scalar:ty),+) => {
+        $(impl $contract for $scalar {
+            fn $method(&mut self, rhs: $scalar) { *self = *self $operator rhs; }
+        })+
+    };
+}
+macro_rules! scalar_unary_operator {
+    ($contract:ident, $method:ident, $operator:tt; $($scalar:ty),+) => {
+        $(impl $contract for $scalar {
+            type Output = $scalar;
+            fn $method(self) -> $scalar { $operator self }
+        })+
+    };
+}
+scalar_binary_operator!(Add, add, +; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_binary_operator!(Sub, sub, -; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_assign_operator!(SubAssign, sub_assign, -; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_binary_operator!(Mul, mul, *; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_assign_operator!(MulAssign, mul_assign, *; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_assign_operator!(DivAssign, div_assign, /; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+scalar_binary_operator!(Rem, rem, %; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32);
+scalar_assign_operator!(RemAssign, rem_assign, %; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32);
+scalar_binary_operator!(BitOr, bitor, |; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_assign_operator!(BitOrAssign, bitor_assign, |; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_binary_operator!(BitAnd, bitand, &; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_assign_operator!(BitAndAssign, bitand_assign, &; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_binary_operator!(BitXor, bitxor, ^; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_assign_operator!(BitXorAssign, bitxor_assign, ^; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+scalar_assign_operator!(ShlAssign, shl_assign, <<; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+scalar_assign_operator!(ShrAssign, shr_assign, >>; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+scalar_unary_operator!(Neg, neg, -; i8, i16, i32, i64, i128, isize, f32, f64);
+scalar_unary_operator!(Not, not, !; i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);

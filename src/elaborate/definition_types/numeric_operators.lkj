@@ -16,7 +16,7 @@ impl Infer<'_, '_> {
     }
 
     fn operator_arguments_match(&self, operation: Operator, right: Variable, arguments: &[Variable]) -> bool {
-        if operation.compound() { return arguments.is_empty(); }
+        if !operation.rhs_parameter() { return arguments.is_empty(); }
         if arguments.len() != 1usize { return false; }
         let mut pending = vec![(right, arguments[0usize])];
         let mut seen = std::collections::BTreeSet::new();
@@ -51,7 +51,7 @@ impl Infer<'_, '_> {
         left: Variable, right: Variable, left_value: Variable, right_value: Variable,
         result: Variable, span: a::Span) -> Result<bool> {
         if operation != Operator::Index && self.numeric_scalar(left_value) && self.numeric_scalar(right_value) {
-            if operation == Operator::Div || operation.compound() {
+            if !operation.shift() {
                 self.unify(left_value, right_value, span)?;
             }
             if operation.compound() {
@@ -113,7 +113,10 @@ impl Infer<'_, '_> {
             self.coerce(right, left, span)?;
             let unit = self.atom("()"); self.unify(result, unit, span)?;
         } else {
-            self.coerce(right, arguments[0usize], span)?;
+            if !operation.unary() {
+                let expected = if operation.rhs_parameter() { arguments[0usize] } else { left };
+                self.coerce(right, expected, span)?;
+            }
             let output = self.qualified_projection(left, declaration, &arguments, "Output", span);
             self.unify(result, output, span)?;
         }

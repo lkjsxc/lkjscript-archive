@@ -55,6 +55,9 @@ records project decisions.
  predicates. See the [measured trait controls](language.md#inference-generics-and-traits).
 - Establish trait premises independently of constructor bodies and return-origin checks.
  Inherited associated normalization must prove the selected implementation's prerequisites.
+- Compiler producer: preserve canonical operator identity and the definition-site call
+ recipe, including reference `Self` and independently selected assignment traits. Keep
+ primitive forwarding distinct from source receiver borrowing.
 - Keep holder liveness conservative. Name the lexical-scope rewrite on refusal.
 
 ## Derives
