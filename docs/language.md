@@ -174,7 +174,8 @@ implementations have no independent
 private visibility; a private same-spelled provider trait does not implement
 the standard operator. Existing coherence rejects overlapping implementations.
 Direct, nongeneric nominal receivers remain distinct from primitives even when
-they share a name such as i64. Alias, generic and projected headers retain the
+they share a name such as i64, in both coherence and concrete selection. Alias,
+generic and projected headers retain the
 ordinary conservative overlap checks.
 Operator traits assert no algebraic laws; see the [future client-law design](operator-laws.md).
 Constant blocks retain the existing primitive operand checks even when the RHS

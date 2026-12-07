@@ -120,6 +120,11 @@ fn nominal_head(source: &Program, implementation: &Impl) -> Option<bool> {
     if scalar(&path.name) { Some(false) } else { None }
 }
 
+pub(super) fn receiver_nominal(source: &Program, implementation: &Impl, identity: &TraitIdentity) -> Option<bool> {
+    operator(source, &identity.head())?;
+    nominal_head(source, implementation)
+}
+
 pub(super) fn disjoint(source: &Program, left: &Impl, right: &Impl, identity: &TraitIdentity) -> bool {
     if operator(source, identity).is_none() { return false; }
     // Approximate term spelling cannot make a declared nominal and a primitive

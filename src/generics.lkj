@@ -2189,16 +2189,18 @@ pub(crate) fn select_implementation(
             if !matches!(&source.types[*argument].kind, Type::Path(path) if path.name.starts_with('\'')) { written.push(*argument); }
         }
         if written.len() != arguments.len() { continue; }
-        if !implementation.constants.is_empty() {
-            if let Some(nominal) = constant_receiver_nominal(source, implementation.target) {
-                // Nominal applications take priority over their storage representation.
-                let actual = if applications.contains_key(&ty) { Some(true) }
-                    else if types.get(ty).is_some_and(|value| matches!(value.kind,
-                        crate::ir::TypeKind::Int { .. } | crate::ir::TypeKind::Bool
-                        | crate::ir::TypeKind::Char | crate::ir::TypeKind::F32 | crate::ir::TypeKind::F64)) { Some(false) }
-                    else { None };
-                if actual.is_some_and(|actual| actual != nominal) { continue; }
-            }
+        let nominal = if !implementation.constants.is_empty() {
+            constant_receiver_nominal(source, implementation.target)
+        } else { operator_domains::receiver_nominal(source, implementation, bound) };
+        if let Some(nominal) = nominal {
+            // Nominal applications take priority over their storage representation.
+            // Operator selection preserves the same direct-head distinction as coherence.
+            let actual = if applications.contains_key(&ty) { Some(true) }
+                else if types.get(ty).is_some_and(|value| matches!(value.kind,
+                    crate::ir::TypeKind::Int { .. } | crate::ir::TypeKind::Bool
+                    | crate::ir::TypeKind::Char | crate::ir::TypeKind::F32 | crate::ir::TypeKind::F64)) { Some(false) }
+                else { None };
+            if actual.is_some_and(|actual| actual != nominal) { continue; }
         }
         let mut pairs = vec![(implementation.target, ty)];
         for index in 0..written.len() { pairs.push((written[index], arguments[index])); }

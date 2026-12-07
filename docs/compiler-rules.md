@@ -59,9 +59,9 @@ records project decisions.
  recipe, including reference `Self` and independently selected assignment traits. Keep
  primitive forwarding distinct from source receiver borrowing. Reserve primitive
  domains by resolved declaration identity, not only duplicate library impls. Direct
- nominal/primitive heads are disjoint; symbolic heads cannot be classified by
- intrinsic spelling. For Self-RHS primitive inference, connect both operands/result when either input is
- known; do not default a literal chain across a still-unresolved method result.
+ nominal/primitive heads are disjoint in coherence and concrete selection; symbolic
+ heads cannot be classified by intrinsic spelling. For Self-RHS primitive inference,
+ connect both operands/result when either input is known; do not default a literal chain across a still-unresolved method result.
 - Library producer: partial declaration replay reparses authored impl spans. Keep
  replayed library impls as ordinary declarations until that replay reconstructs
  macro expansions explicitly.
