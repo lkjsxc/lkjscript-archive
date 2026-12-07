@@ -51,6 +51,12 @@ for source in tests/conformance/transport/*.lkj tests/conformance/transport/*.lk
     phase "$source" "$kind" "$expected" native "$compiler" run "$source" --no-store --engine native
     phase "$source" "$kind" "$expected" interpreter "$compiler" run "$source" --no-store --engine interpreter
 done
+# Recheck transformed IR as well as the default public CLI routes.
+for mode in off on; do
+    "$compiler" test tests/conformance/transport --library-dir "$PWD/library" \
+        --inline-limit 64 --debug-assertions "$mode" --jobs 1 --no-store \
+        > "$out/optimized-$mode.log" 2>&1 || { cat "$out/optimized-$mode.log" >&2; fail "optimized transport debug=$mode"; }
+done
 mkdir -p "$out/core"
 sh tools/harness-closure.sh tests/fixtures/transport_core.lkj "$out/core"
 "$compiler" build main.lkj --source-dir "$out/core" --library-dir "$PWD/library" --grant out --no-store -o "$out/core-test" > "$out/core-build.log" 2>&1 || { cat "$out/core-build.log" >&2; fail 'real checker fixture build'; }
@@ -58,4 +64,4 @@ sh tools/harness-closure.sh tests/fixtures/transport_core.lkj "$out/core"
 grep -Fxq 'transport checker and unit controls passed' "$out/core.log" || fail 'real checker fixture oracle'
 bash tools/transport-units-test.sh "$compiler" "$out/units"
 sh tools/check-independence.sh
-printf 'ok transport: %s public phase checks; checker/import controls; source units; logs: %s\n' "$(($(wc -l < "$out/results.tsv")-1))" "$out"
+printf 'ok transport: %s public phase checks; optimized debug modes; checker/import controls; source units; logs: %s\n' "$(($(wc -l < "$out/results.tsv")-1))" "$out"

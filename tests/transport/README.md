@@ -29,7 +29,8 @@ LKJSCRIPT_CENSUS_COMPILER=target/lkjscript bash tests/gap-census/reproduce.sh
 
 `transport-test.sh` is part of the hosted native gate. It first verifies every
 static refusal without executing any refused fixture, then exercises check,
-build, native run and independent-interpreter run. It also builds a fixture
+build, native run and independent-interpreter run, then checks both engines with
+inline limit 64 in both debug modes. It also builds a fixture
 against the real checker and runs authenticated source-unit changes.
 `LKJSCRIPT_TRANSPORT_OUT` selects the retained log directory;
 `LKJSCRIPT_TRANSPORT_TIMEOUT` selects the public-route watchdog in seconds.

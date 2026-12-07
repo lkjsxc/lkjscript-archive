@@ -227,19 +227,35 @@ tests/gap-census/minimal/affine-array-destructure.lkj:1:1: E_BLOCKED remaining s
 
 === swap-remove ===
 $ target/lkjscript check tests/gap-census/minimal/swap-remove.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/swap-remove.lkj:3:5: E_UNSUPPORTED method swap_remove on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/swap-remove.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/swap-remove.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/swap-remove.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === vec-insert ===
 $ target/lkjscript check tests/gap-census/minimal/vec-insert.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/vec-insert.lkj:3:5: E_UNSUPPORTED method insert on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/vec-insert.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/vec-insert.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/vec-insert.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === borrowed-array-iterator ===
 $ target/lkjscript check tests/gap-census/minimal/borrowed-array-iterator.lkj
@@ -310,6 +326,22 @@ stdout:
 42
 stderr:
 $ target/lkjscript run tests/gap-census/minimal/result-inference-fixed.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
+
+=== opaque-pair-return ===
+$ target/lkjscript check tests/gap-census/minimal/opaque-pair-return.lkj
+exit: 0
+stdout:
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/opaque-pair-return.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/opaque-pair-return.lkj --engine interpreter
 exit: 0
 stdout:
 42
