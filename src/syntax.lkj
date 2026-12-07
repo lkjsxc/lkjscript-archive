@@ -2574,6 +2574,7 @@ impl Parser {
                 if self.token().kind != TokenKind::Number { return Err(Diagnostic::new(span, "E_TYPE", "const argument requires a usize literal")); }
                 let text = if negative { format!("-{}", self.token().text) } else { self.token().text.clone() };
                 self.at += 1;
+                let span = self.finish_span(span);
                 let argument = self.add_type(Type::Path(Path { qualification: None,
                     declaration: None, name: text.clone(), args: Vec::new(), bindings: Vec::new() }), span);
                 self.program.constant_arguments.insert(argument, text);

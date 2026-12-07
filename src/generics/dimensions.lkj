@@ -78,6 +78,7 @@ pub(super) fn term(text: &str, env: &BTreeMap<String, usize>, terms: &mut Vec<Te
                 variables.insert(variable, count + 1usize);
             }
             Term::Named(name, children) => {
+                if name == "$const-overflow" { return id; }
                 if name != "$const-product" { return push(terms, Term::Unknown); }
                 pending.extend_from_slice(&children);
             }
