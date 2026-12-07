@@ -145,3 +145,16 @@ previous boundaries. Run `bash formal/lower-refine/check.sh` with pinned Lean.
 Formal-foundations lesson: a native certificate must preserve the frame and
 runtime registers required by its own entry/exit contract. The validator refuses
 an emitted RBP-clobber mutant even when RAX would still contain the expected word.
+
+## Parameterized scalar storage and cutpoints
+
+The [parameterized scalar validator](lower-param/README.md) checks the
+actual emitted callable body of a linear transfer-only scalar function.
+It binds up to six incoming word parameters to the ABI registers, proves
+live-local storage correspondence at every enumerated IR cut, and checks
+bounded frame transfers and saved-register restoration for all incoming
+words. Two real wrappers select a register-pressure callee; separate ELF,
+IR and cutpoint/storage mutations refuse. Run
+`bash formal/lower-param/check.sh` with pinned Lean. Parameterized checked
+arithmetic and slice/vector machine refinement remain open; the closed
+arithmetic validator and its guard-schedule proofs are unchanged.
