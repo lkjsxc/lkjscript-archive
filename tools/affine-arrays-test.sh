@@ -71,6 +71,21 @@ raw_zero_duplicate_drop|reject|M_DOUBLE_DROP
 raw_zero_move_after_drop|reject|M_USE_AFTER_MOVE
 raw_zero_oob_slot|reject|M_INVALID_IR
 CASES
+# A panic is not an ordinary conformance value/refusal: check the chosen
+# destructor directly in both engines, using the exact Rust-authored source.
+for engine in native interpreter; do
+    status=0
+    "$compiler" run tests/affine-arrays/partial_drop_order.lkj --engine "$engine" --no-store > "$out/partial_drop_order.$engine.stdout" 2> "$out/partial_drop_order.$engine.stderr" || status=$?
+    if [[ $status == 1 && ! -s $out/partial_drop_order.$engine.stdout ]] &&
+        rg -q 'R0017 second element' "$out/partial_drop_order.$engine.stderr" &&
+        ! rg -q 'first element' "$out/partial_drop_order.$engine.stderr"; then
+        printf 'partial_drop_order\t%s\t%s\tPASS\n' "$engine" "$status" >> "$out/results.tsv"
+    else
+        printf 'FAIL partial_drop_order %s (exit %s)\n' "$engine" "$status" >&2
+        head -n 5 "$out/partial_drop_order.$engine.stderr" >&2
+        failures=$((failures+1))
+    fi
+done
 (( failures == 0 )) || { printf '%s phase failures; logs: %s\n' "$failures" "$out" >&2; exit 1; }
 "$compiler" test tests/conformance/affine_arrays --jobs 1 --no-store --inline-limit 64 > "$out/optimized.log" 2>&1
 sh tools/check-independence.sh

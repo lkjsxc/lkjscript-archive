@@ -270,6 +270,10 @@ admission and execution, and retain refusal controls for diagnostic changes.
  including dynamic-index writes (checker owner; affine_arrays/raw_dynamic_write_after_move).
  Native partial cleanup and the interpreter's independent authority traversal must agree on
  the slot projection before producers can emit it.
+- Keep Rust-compatible partial fixed-array destructor order in source lowering:
+  emit checked slot `DropIf`s for reverse-ordered partial-array partitions,
+  with intact array runs in forward order. Whole-owner replacement resets
+  the producer's move history; do not alter checker structural-drop semantics.
 - Keep encoding separate. Native execution assumes checked IR and sealed runtime only. Test
  imports to retain interpreter independence.
 - The current backend uses direct x86-64 selection. Materialize source locations on cold

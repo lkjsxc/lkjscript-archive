@@ -492,11 +492,15 @@ zero still evaluates/destroys the seed.
 
 Partial moves can be reinitialized. Custom Drop excludes Copy/partial moves,
 runs before owned fields and executes on normal early return/break. Source cannot
-call Drop directly. Fields/elements destroy in declaration order; moved fields skip.
-For fixed arrays this is increasing index order among remaining initialized
-slots, including after branch joins and inside nested arrays. This is lkjscript's
-own rule; measured differences from Rust partial-array cleanup are recorded in
-the [array qualification](../tests/affine-arrays/README.md).
+call Drop directly. Ordinary structural drops destroy fields/elements in
+declaration order and skip moved fields. When source fixed-array patterns may
+partially move an element, source lowering partitions the array around moved
+slots and drops those partitions from right to left (while intact ranges drop
+in increasing index order), recursively for nested arrays. Whole-array
+replacement starts a fresh drop order; only preceding partial moves count. Conditional holes
+use checked `drop-if`; the remaining owner shell is still retired. This matches
+the measured Rust 1.97 drop elaboration
+([array qualification](../tests/affine-arrays/README.md)).
 Owned temporaries last through their statement; loop and `if` condition
 temporaries end before the body, branch or exit, including indexed locals and
 owned receivers. Traps bypass all cleanup.

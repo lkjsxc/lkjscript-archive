@@ -8,7 +8,8 @@
   Affine `swap_remove`/`insert` use checked library operations.
   [Qualification and boundaries](../tests/disjoint-loans/README.md)
 - Fixed arrays support consuming iteration and partial destructuring through checked constant slots.
-  Remaining owners drop on normal early exits; Copy value behavior is preserved.
+  Partial-array drop partitions follow Rust 1.97 MIR on both engines, including
+  conditional and nested remainder order; Copy value behavior is preserved.
   [Array ownership and qualification](../tests/affine-arrays/README.md)
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.

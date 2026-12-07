@@ -1,4 +1,4 @@
-// expect: output 414243444546
+// expect: output 414243454644
 struct Mark { out: Stdout, tag: u8 }
 impl Drop for Mark { fn drop(&mut self) { self.out.write(&[self.tag]); } }
 fn mark(world: &mut World, tag: u8) -> Mark { Mark { out: world.stdout(), tag } }

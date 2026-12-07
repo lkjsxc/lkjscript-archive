@@ -22,7 +22,7 @@ Reads and transfers of the whole array require every slot to be initialized.
 A slot move or strict drop consumes exactly that slot. Reinitialization through
 its exact checked path restores it. Exact ancestry is non-strict: the same slot
 and its literal ancestors qualify; a deeper target below a moved slot does not. Cleanup of a known ancestor skips absent
-children and destroys remaining children in declaration order. A write or
+children and destroys remaining children in declaration order for one IR drop. A write or
 cleanup through a potentially overlapping dynamic index cannot traverse an
 absent owner. The raw dynamic-write control exercises this separately from reads.
 The ordinary custom-Drop prohibition, loan checks, branch joins and loop
@@ -77,12 +77,13 @@ bash tests/affine-arrays/rust-oracle.sh
 ```
 
 The focused harness independently attempts check, build, native run and
-interpreter run, and executes every successfully built image. All source and
-raw cases also live under ordinary conformance, so the mandatory hosted gate
-runs them with default and optimized emission. The harness adds unchecked
+interpreter run, and executes every successfully built image. All ordinary source and
+raw cases also live under conformance, so the mandatory hosted gate runs them
+with default and optimized emission. The deliberate panic source lives beside
+this harness and is checked directly on both execution routes. The harness adds unchecked
 independent-interpreter controls; it never executes unchecked native IR.
 
-Fourteen authored destructor traces use distinct byte identities, not just a
+Seventeen authored destructor traces use distinct byte identities, not just a
 counter sum. They cover zero, one and many elements, early break, early return,
 partial named/temporary patterns, return after partial consumption, branch
 joins, nested arrays, Box storage, explicit iterator destruction and extraction
@@ -95,18 +96,23 @@ reinitialization and borrowing. Five raw zero-length-array controls distinguish
 a live empty shell from a dead owner, including an independent out-of-bounds
 slot refusal.
 
-The optional Rust adapter preserves the tested body and adds only World/Stdout
-and entry wrappers for the thirteen original destructor scenarios. It compares the complete owner multiset, preserving each
-original identity and multiplicity, and separately records trace parity. On
-Rust 1.97.0, eleven traces match exactly. Two have different order:
+The optional Rust 1.97 adapter preserves each tested body and adds only
+World/Stdout and entry wrappers. All original destructor inventories and exact
+traces agree, including conditional `ABCEFD` and nested `AD|CB`; separate
+first/middle/last, nested-false and replacement-before-move cases exercise the MIR partition
+order. A separate unchanged, adapter-free `partial_drop_order.lkj` asserts that
+Rust and both lkjscript engines first reach the **second** element's panic on
+the branch retaining every element. Rust's panic status/format differs because
+lkjscript traps without unwinding; the selected failing destructor agrees.
 
-| Case | lkjscript declaration-order oracle | Rust witness |
-| --- | --- | --- |
-| Conditional partial pattern | `ABCDEF` | `ABCEFD` |
-| Nested partial patterns | `AD\|BC` | `AD\|CB` |
-
-Every owner still appears exactly once in both. This is explicit evidence about
-owner conservation, not a claim of universal Rust destructor-order parity.
+The source lowering splits definite fixed-array owner drops into checked
+`drop-if` operations: process intact runs and potentially moved slots from
+right to left, preserve increasing index order within each intact run, recur
+into partially moved array children, then retire the owner shell. An optional
+whole-root `drop-if` is not split because it may also represent a completely
+absent owner and projected cleanup would violate the independent checker.
+Only moves reaching the cleanup within its owner generation count: whole-root
+replacement resets the candidate paths, and branch paths join conservatively.
 
 | Refusal | Checked diagnostic | Independent interpreter control |
 | --- | --- | --- |
