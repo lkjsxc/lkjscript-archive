@@ -75,7 +75,8 @@ records project decisions.
  oracles on inputs that actually rearrange elements: exactly-once destruction alone does not
  detect a silently removed payload. Cross-language witnesses assert shared semantic laws;
  keep implementation-specific key-call budgets in their own engine tests when the API leaves
- call counts unspecified (collections stream, 2026-12-07; see
+ call counts unspecified. Qualify new gate scripts with the native image's baseline
+ utilities rather than ambient developer tools (collections stream, 2026-12-07; see
  `tools/collection-ordering-test.sh`).
 - The checker owns dynamic separation: retain owner-bound nested partition paths and separate
  alternatives at joins; reject static-site reuse while a loan or scoped effect retains that

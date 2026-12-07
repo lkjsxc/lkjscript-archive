@@ -112,7 +112,7 @@ for mutant in duplicate-payload drop-payload heap-order unstable-keys duplicate-
     esac
     if [[ $mutant == duplicate-owner ]]; then
         run "$mutant" check "$compiler" check "$source" --library-dir "$lib" --no-store
-        [[ $result == 1 ]] && rg -q -F 'E_MOVE spare is uninitialized or moved on a reachable path' "$out/$mutant/check.stderr" || fail "$mutant" check
+        [[ $result == 1 ]] && grep -q -F 'E_MOVE spare is uninitialized or moved on a reachable path' "$out/$mutant/check.stderr" || fail "$mutant" check
         record "$mutant" check REFUSED
         continue
     fi
@@ -122,7 +122,7 @@ for mutant in duplicate-payload drop-payload heap-order unstable-keys duplicate-
         run "$mutant" "$engine" "$compiler" run "$source" --library-dir "$lib" --engine "$engine" --no-store
         # The independent fixture assertion must kill the admitted algorithm;
         # a parser/type failure or an implementation-internal trap is no credit.
-        [[ $result == 1 ]] && rg -q 'R0005' "$out/$mutant/$engine.stderr" && rg -q -F "$source:" "$out/$mutant/$engine.stderr" || fail "$mutant" "$engine"
+        [[ $result == 1 ]] && grep -q -E 'R0005' "$out/$mutant/$engine.stderr" && grep -q -F "$source:" "$out/$mutant/$engine.stderr" || fail "$mutant" "$engine"
         record "$mutant" "$engine" KILLED
     done
 done
@@ -149,8 +149,8 @@ for specimen in heap_affine sort_stability; do
             -o "$out/checkpoint/$specimen-$state.lkjir" > "$out/checkpoint/$specimen-$state.stdout" 2> "$out/checkpoint/$specimen-$state.stderr"
     done
     cmp "$out/checkpoint/$specimen-cold.lkjir" "$out/checkpoint/$specimen-warm.lkjir"
-    rg -q '"front_reused":[1-9][0-9]*' "$out/checkpoint/$specimen-warm.stderr"
-    rg -q '"checked_reused":0([,}])' "$out/checkpoint/$specimen-warm.stderr"
-    rg -q '"checked_rechecked":[1-9][0-9]*' "$out/checkpoint/$specimen-warm.stderr"
+    grep -q -E '"front_reused":[1-9][0-9]*' "$out/checkpoint/$specimen-warm.stderr"
+    grep -q -E '"checked_reused":0([,}])' "$out/checkpoint/$specimen-warm.stderr"
+    grep -q -E '"checked_rechecked":[1-9][0-9]*' "$out/checkpoint/$specimen-warm.stderr"
 done
 printf 'ok collection ordering: %s phase observations; logs: %s\n' "$(($(wc -l < "$out/results.tsv")-1))" "$out"

@@ -12,6 +12,8 @@ LKJSCRIPT_GATE_JOBS=4 bash tools/collection-ordering-test.sh target/lkjscript
 ```
 
 It is also the `collection-ordering` suite in `tools/check.sh`, shard 8.
+Its log checks use the baseline `grep` utility so the native gate's minimal
+image can run the same oracles.
 The public cases in `tests/conformance/collection_ordering` run in both normal
 and optimized conformance. The authored gap-census desired programs 06 and 30
 are checked, built, executed, serialized, rechecked and interpreted unchanged.
