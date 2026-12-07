@@ -16,10 +16,12 @@
 - World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
-- The [generic-owner D1 probe](../formal/generic-owners.md) proves authenticated
-  operation provenance and records the remaining `Vault<T>` refusal. Private
-  generic edits still recheck consumers; a checked parameter/package rule is
-  the next bounded design, with monomorphic demand units retained as an alternative.
+- The [checked package rule](../formal/package-rule.md) admits sealed `Vault<T>`
+  make/take operations at opaque owned T and checks every concrete specialization.
+  Client Copy/Drop, facade brands and both engines have focused controls; private
+  package-body edits preserve consumer semantic admission while native keys retain
+  changed code. The [D1 probe](../formal/generic-owners.md) retains the ordinary
+  generic limitations that motivated this bounded extension.
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
@@ -43,6 +45,10 @@
   main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/47630258842/attempts/1)
 
 ## Next
+
+Extend checked packages with an explicit constrained callee/witness contract before
+library-scale families, then measure definition-only replay and unspecialized bodies.
+The current proof covers decoded straight-line package controls, not full native refinement.
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
