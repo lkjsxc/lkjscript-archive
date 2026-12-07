@@ -845,11 +845,16 @@ family, and checked body changes run through ordinary admission.
 [chained calls](../tests/conformance/pass/qualified_chain_where.lkj),
 [qualified equality bounds](../tests/conformance/pass/qualified_equality_where.lkj).
 
-Const `usize` parameters are supported on free functions, inherent functions and
-implementation blocks whose receiver contains each const parameter. They can
-appear as standalone array lengths, repeat counts, ordinary `usize` expressions
-and explicit function/method arguments. Calls infer const values from array
-arguments or use decimal `usize` literals and in-scope const parameters. Mixed
+Const `usize` parameters are supported on structs, enums, free functions,
+inherent functions and implementation blocks whose receiver contains each const
+parameter. Nominal applications retain the defining declaration and every const
+argument, even when a parameter does not affect storage. Constructors infer
+standalone dimensions from their fields or accept explicit arguments, such as
+`Matrix::<2, 3> { rows: [[1i64, 2, 3], [4, 5, 6]] }`.
+Const parameters can appear as array lengths, repeat counts, ordinary `usize`
+expressions and explicit function/method arguments. Calls infer const values
+from array or nominal arguments or use decimal `usize` literals and in-scope
+const parameters. Mixed
 type/const parameters, borrowed array receivers, associated array results,
 recursive calls and opaque-result captures retain the same parameter identity.
 Static methods on non-generic receivers accept explicit method arguments.
@@ -864,10 +869,31 @@ concrete arrays, repeats and integer values; there is no new checked-IR type,
 operation or proof rule. The private storage used during discarded definition
 checking never establishes an array length equality.
 
+Array type lengths also accept checked products of decimal `usize` literals and
+in-scope const parameters, with parentheses: `[T; R * C]`. Product factors retain
+exact symbolic identity. Reordering or regrouping factors and folding literal
+coefficients preserve dimension equality, so `R * C` equals `C * R` and
+`2 * (N * 3)` equals `6 * N`. A numeric product does not determine its factors;
+supply those const arguments explicitly or infer them from other arguments.
+Inferring one whole length from a product remains supported.
+
+Every concrete specialization checks dimension multiplication before creating
+its ordinary array type. An unrepresentable product refuses with
+`E_CONST_OVERFLOW`; it never wraps. Normalization requires the product of all
+nonzero factors to fit `usize`, even beside a zero factor, so zero cannot hide
+an overflowing intermediate product. Zero lengths themselves remain legal.
+A zero dimension supplied where a nonzero shape is required refuses with
+`E_TYPE`, as do different nominal dimensions, including shapes with equal
+storage size. These rules do not introduce a checked-IR type or checker rule.
+
 Const parameter types must resolve to the builtin `usize`. Other const types,
-const defaults, arithmetic/braced const arguments and array lengths, const
-parameters on nominal types/aliases/trait declarations or trait methods remain
-located source boundaries.
+const defaults, arithmetic/braced const arguments, non-product dimension
+arithmetic, module constants inside products, const parameters on aliases/trait
+declarations or trait methods remain located source boundaries. A parenthesized
+standalone module constant uses ordinary constant lookup. General symbolic
+products in impl receiver or trait selection patterns also refuse: overlap and
+selection do not solve factor equations. Concrete products and products that
+normalize to one parameter are supported in those patterns.
 Where predicates whose written target contains a symbolic array length also
 remain a located boundary: the current predicate engine introduces assumptions
 for direct rigid types, while compound targets require concrete trait evidence.

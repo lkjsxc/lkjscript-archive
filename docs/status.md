@@ -2,6 +2,11 @@
 
 ## Compiler
 
+- Const-nominal structs/enums and checked array dimension products use existing
+  monomorphic IR, with exact symbolic identities and named overflow refusal.
+  [Language contract](language.md#inference-generics-and-traits),
+  [focused controls](../tests/conformance/const_nominal/README.md).
+
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
