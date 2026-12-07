@@ -1,5 +1,15 @@
 # Programmer expressiveness gap census — 2026-12-07
 
+## Transport follow-up (2026-12-07)
+
+The `opaque-pair-return` minimal row isolates the separated-return slice. Its
+parent compiler at e96d0009a refuses all four routes with `E_BORROW`. The
+`swap-remove` and `vec-insert` observation corrections reflect behavior already
+present in that parent; they are not additional language changes in this slice.
+All original desired programs and the other four observation tables are retained.
+See [the contract qualification](../transport/README.md).
+
+
 Baseline: `fc41b8a15d81d22ea1ec83bb3ec5fd689c3a883d`. Branch: `work/lkjscript-gap-census-20261207`.
 Fresh `LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh` reached the stored-seed bridge fixed point, exit 0.
 Compiler SHA-256: `1a67439b6de3215eac3701fde2319ea61959d8a0354abf5992a48c9ae0a0b1f3`.

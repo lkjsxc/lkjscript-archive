@@ -4,6 +4,9 @@
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
+- Plain lifetime signatures transport a body-checked pair of mutable result leaves
+  across direct calls and authenticated source units, preserving owner and lifetime.
+  [Contract and qualification](../tests/transport/README.md)
 - Dynamic `disjoint_mut(i, j)` creates owner-bound mutable element loans for Vec, arrays and slices.
   Affine `swap_remove`/`insert` use checked library operations; consuming fixed arrays remain separate.
   [Qualification and boundaries](../tests/disjoint-loans/README.md)

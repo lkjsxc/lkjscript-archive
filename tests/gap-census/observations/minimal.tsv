@@ -22,11 +22,12 @@ sort-by-key	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:
 const-expression	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	const-expression
 owned-array-iterator	exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT	owned-array-iterator
 affine-array-destructure	exit:1:E_BORROW/exit:1:E_BORROW/exit:1:E_BORROW/exit:1:E_BORROW	affine-array-destructure
-swap-remove	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	swap-remove
-vec-insert	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	vec-insert
+swap-remove	ok/ok/ok/ok	swap-remove
+vec-insert	ok/ok/ok/ok	vec-insert
 borrowed-array-iterator	exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT	borrowed-array-iterator
 empty-array-context	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	empty-array-context
 generic-constructor-context	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	generic-constructor-context
 guard-counterexample	ok/ok/expected:R0010/expected:R0010	universal-law
 guard-smoke	ok/ok/ok/ok	universal-law
 result-inference-fixed	ok/ok/ok/ok	result-inference
+opaque-pair-return	ok/ok/ok/ok	separated-return
