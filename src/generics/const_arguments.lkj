@@ -187,26 +187,32 @@ fn validate_uses(source: &a::Program) -> Result<(), a::Diagnostic> {
         }
     }
     for implementation in &source.impls {
-        // General product equations are not injective receiver patterns. Until
-        // coherence and selection solve the same equations, refuse that surface
-        // rather than miss overlap or select a different specialization.
-        let mut pending = vec![implementation.target];
-        if let Some(bound) = implementation.trait_ty { pending.push(bound); }
+        // Apply the boundary to the same normalized terms used by coherence.
+        // Written syntax alone misses products in omitted defaults and aliases;
+        // overridden defaults must not participate in receiver selection.
+        let mut terms = Vec::new();
+        let mut next = 0usize;
+        let environment = super::variables(source, &implementation.generics, &mut terms, &mut next);
+        let mut pending = vec![super::signature_type(source, implementation.target, &environment, &mut terms)?];
+        if let Some(bound) = implementation.trait_ty {
+            pending.push(super::signature_type(source, bound, &environment, &mut terms)?);
+        }
         let mut seen = std::collections::BTreeSet::new();
         while let Some(id) = pending.pop() {
             if !seen.insert(id) { continue; }
-            let node = &source.types[id];
-            if let a::Type::Array { len, .. } = &node.kind {
-                if super::dimensions::known(len).is_none() && super::dimensions::parameter(len).is_none() {
-                    return Err(a::Diagnostic::new(node.span, "E_UNSUPPORTED", "symbolic dimension products in implementation selection require an injective source contract"));
+            match &terms[id] {
+                super::Term::Named(name, children) => {
+                    if name == "$const-product" {
+                        return Err(a::Diagnostic::new(implementation.span, "E_UNSUPPORTED", "symbolic dimension products in implementation selection require an injective source contract"));
+                    }
+                    if name == "$const-overflow" {
+                        return Err(a::Diagnostic::new(implementation.span, "E_CONST_OVERFLOW", "dimension product exceeds usize"));
+                    }
+                    pending.extend_from_slice(children);
                 }
+                super::Term::DeclaredTrait(_, children) => pending.extend_from_slice(children),
+                _ => {}
             }
-            if let a::Type::Path(path) = &node.kind {
-                if let Some(declaration) = path.declaration {
-                    if let a::Item::Alias(index) = source.declarations[declaration].item { pending.push(source.aliases[index].ty); }
-                }
-            }
-            pending.extend_from_slice(&crate::ast::walk::type_children(source, id));
         }
         if implementation.trait_ty.is_none() && implementation.generics.iter().any(|parameter| parameter.constant)
             && !nominal_target(source, implementation.target) {

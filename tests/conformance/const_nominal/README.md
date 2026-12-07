@@ -19,7 +19,10 @@ must fit usize when multiplied, including when a zero factor is present.
 This deliberately prevents zero from hiding overflow. General symbolic
 products in impl selection patterns remain a named refusal until coherence
 and selection implement the same equations. Literal products and a normalized
-single parameter have ordinary identity.
+single parameter have ordinary identity. The restriction applies after alias
+and type-default expansion; explicitly overridden defaults do not participate.
+The default-pattern controls cover hidden receiver/trait products, folded and
+singleton defaults, overrides, and overflow after default substitution.
 
 The raw IR controls have valid passing twins. Nominal call/assignment/callee
 mutants keep identical layouts but change type identity. The array-field mutant

@@ -893,7 +893,9 @@ declarations or trait methods remain located source boundaries. A parenthesized
 standalone module constant uses ordinary constant lookup. General symbolic
 products in impl receiver or trait selection patterns also refuse: overlap and
 selection do not solve factor equations. Concrete products and products that
-normalize to one parameter are supported in those patterns.
+normalize to one parameter are supported in those patterns. Selection validates
+the normalized receiver and trait arguments after expanding aliases and omitted
+type defaults; a supplied argument replaces its unused default.
 Where predicates whose written target contains a symbolic array length also
 remain a located boundary: the current predicate engine introduces assumptions
 for direct rigid types, while compound targets require concrete trait evidence.
