@@ -8,6 +8,8 @@ jobs:
       matrix: ${{ steps.partition.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - name: Generated IR effect tables match tools/ir-effects.table
+        run: python3 tools/ir-effects.py --check
       - name: Verify exact suite partition
         id: partition
         run: |
