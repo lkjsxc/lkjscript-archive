@@ -108,11 +108,12 @@ owner conservation, not a claim of universal Rust destructor-order parity.
 | Strict drop after move | E_MOVE | M_DOUBLE_DROP |
 | Forgotten suffix after break | E_IR | M_MISSING_DROP |
 | Dynamic write through consumed owner | E_MOVE | M_USE_AFTER_MOVE |
-| Out-of-bounds constant slot | E_TYPE | Independently bounded slot resolution |
-| Moving a borrowed slot | E_BORROW | Ordinary reference ownership rules |
+| Out-of-bounds constant slot | E_TYPE | Not separately exercised unchecked |
+| Slot zero of a zero-length array | E_TYPE | M_INVALID_IR |
+| Moving a borrowed slot | E_BORROW | Not separately exercised unchecked |
 | Duplicate pattern name | E_TYPE | Rejected before IR production |
-| Whole-array use after partial move | E_MOVE | Whole-value admission remains checked |
-| Partial move through custom Drop | E_MOVE | Ordinary custom-Drop boundary |
+| Whole-array use after partial move | E_MOVE | Not separately exercised unchecked |
+| Partial move through custom Drop | E_MOVE | Not separately exercised unchecked |
 
 The census's original inputs are untouched. Its updated tables include two
 inherited e96d0009a successes (`swap-remove`, `vec-insert`). Relative to a fresh
