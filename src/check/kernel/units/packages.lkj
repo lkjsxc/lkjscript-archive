@@ -52,16 +52,36 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
     }
     Ok(())
 }
+fn family_declaration(t: &ir::PackageTemplate) -> Result<ir::Type, Diagnostic> {
+    let parameter = ir::primitives().len();
+    let mut types = vec![None; t.program.types.len()];
+    types[t.parameter] = Some(parameter);
+    types[t.representation] = Some(parameter + 1usize);
+    let mut family = super::mapped_type(&t.program.types[t.representation], &types)?;
+    // The slots are bound variables; the owner's stable family key names them.
+    // Preserve the entire declaration, including private field spellings.
+    family.name = t.family.clone();
+    Ok(family)
+}
 pub(super) fn admit(owner: &str, templates: &[ir::PackageTemplate]) -> Result<Vec<Package>, Diagnostic> {
     let mut result = Vec::new();
     let mut keys: BTreeSet<String> = BTreeSet::new();
+    let mut families: BTreeMap<String, ir::Type> = BTreeMap::new();
     for t in templates {
         structure(t)?;
         if !keys.insert(t.operation.clone()) { return Err(problem("duplicate package operation")); }
+        let declaration = family_declaration(t)?;
+        let previous: Option<ir::Type> = {
+            match families.get(&t.family) { Some(value) => Some(value.clone()), None => None }
+        };
+        if let Some(previous) = previous {
+            if previous != declaration { return Err(problem("package operations disagree on family declaration")); }
+        } else { families.insert(t.family.clone(), declaration); }
         let checked = super::super::check_all(t.program.clone()).map_err(|errors| errors[0usize].clone())?;
         let mut denied = vec![false; t.program.types.len()];
         denied[t.parameter] = true;
         super::super::check_sealed_function(checked.program(), &checked.program().functions[0usize], &denied)?;
+        contract(t)?;
         result.push(Package { owner: owner.to_string(), template: t.clone() });
     }
     Ok(result)

@@ -1,6 +1,8 @@
 # Checked package rule for one owned generic family
 
-## Judgment
+## Production judgment
+
+The production rule is broader than the bounded Lean model described below.
 
 The single checker admits an owner template at abstract T:Owned. Owned means
 sized, no reference leaves, no must-consume obligation; client-defined Drop
@@ -68,7 +70,11 @@ Template slots index its self-contained Program; instance slots index the
 consumer. The types vector maps every template type. Provider selects an
 authenticated immediate interface; the original principal comes only from
 its admitted Package. An interface exposes packages as `{ owner, template }`.
-All operations with a shared brand agree on its representation and constraint.
+Owner admission compares the full family declaration across its operations,
+normalizing only the bound parameter/representation slots and stable family name.
+It retains declaration flags and private field names, so disagreements refuse
+before any consumer binds an instance. Admission also validates contract encoding
+before constructing the admitted Package.
 
 `check_unit_with_packages` takes name, input, program, imports, function_exports,
 type_exports, templates, instances, package_exports, previous. package_exports
@@ -84,39 +90,94 @@ The operation contract includes a syntactic cleanup(T) upper bound whenever
 a typed Drop or DropIf row can clean the parameter or its family shell. The
 consumer semantic key binds that contract, actual Copy/Drop/cleanup facts and
 all ordinary client rows; full concrete effects are derived afresh.
-Every instance admission, including semantic reuse, freshly checks its
-correspondence to the selected admitted template. Only certified instance
+Every instance admission freshly checks representation, correspondence and
+concrete ownership/type constraints before deciding semantic reuse. Current
+concrete effects are then derived and checked before either a fresh or reused
+admission returns. Cleanup effects remain conservative: a moved family shell
+can retain T's destructor effect obligations even when it owns no payload. Only certified instance
 bodies can be erased from the consumer semantic key; contracts and ordinary
 client rows remain. Copy, Drop, cleanup and effect facts remain bound. The
 native key retains actual specialized code and fresh concrete layouts.
 
 A private template edit must preserve client body admission, re-emit changed
-code and agree with a same-path empty-store build. The independent interpreter
-selects certified operation principals and an exact concrete family application
-per operation frame. That frame may access only its designated family, even
-when another family's owner is the same, and may not inspect an unsealed actual
-T. Direct calls, indirect calls, cleanup and reentry select the callee's own
-frame metadata; returning restores the caller by construction. Whole-value
-structural cleanup needs no representation privilege. Native code remains the ordinary
-trusted backend's output from admitted concrete IR.
+code and agree with a same-path empty-store build. The package-aware linked-unit
+interpreter used by `src/package_rule_main.lkj` obtains its permission table from
+`unit_bindings_with_packages`. This route runs correspondence and concrete
+instance-body checking before interpretation; it is not independent of those
+kernel checks. Each frame's function ID selects its principal and optional exact
+family application. A certified frame may access only that application, even
+when another family's owner is the same, and cannot inspect an unsealed actual
+T. Calls, destructor entry and reentry select the callee's metadata; return
+restores the caller frame. Whole-value structural cleanup needs no representation
+privilege. These permissions have focused executable controls, not a general
+recursive-call or unwinding proof.
 
-## Proof and falsifiers
+The source acceptance comparisons use native unit builds and the existing
+whole-program `--engine interpreter` route, which has no unit-principal table.
+The ordinary raw unit-pair CLI still uses `link_provider` without package
+instances. Package-frame isolation evidence therefore comes from the raw linked
+control harness; source output parity does not establish that isolation. Native
+code remains the ordinary trusted backend's output from admitted concrete IR.
 
-Lean decodes the control rows and descriptors and proves family isolation and
-affine/Copy/Drop transfer for the bounded straight-line scalar/record fragment.
-Its single-payload machine proves conservation, no double consumption and no
-destruction of a normally returned payload. General CFG/scalar behavior, full
-effect analysis and production parser/comparator refinement remain outside
-that theorem; fresh ordinary checker guards cover the broader production rule. Only propext and Quot.sound are
-permitted axioms. Production decoder/comparator correspondence, authentication
-and digest collision resistance, general checker rules and the execution
-engines remain explicit trust obligations. This is not a universal native
-refinement theorem or an arbitrary behavioral law.
+## Bounded Lean judgment and falsifiers
 
-Refusal controls target foreign construction/projection/matching, forged
-family provenance, one changed instruction, non-Copy double use and merging
-two family brands. Positives cover client Copy/Drop, a third instantiator,
-facade reexport and both engines. Stale warm code falsifies the implementation.
+`PackageRule.lean`, `PackageRows.lean` and `PackageControls.lean` prove a smaller,
+normal-return transfer judgment. Certified accesses equal the full declared
+`(principal, family)` brand. Ordinary clients carry an explicit list of permitted
+full brands; a nearby certificate adds no permission to that list. A single-payload
+token machine proves conservation, at most one destruction and no destruction
+of a normally returned payload. The combined `Admission` judgment has decoded
+inhabitants for make and take at i64, an affine Item, and a client-Drop Item,
+as well as the private scalar edit. These are transfers of an actual with Drop;
+they do not execute its destructor in Lean.
+
+The decoded template predicate requires the make/take-shaped signature and a
+successful normal token return. It no longer assumes `destroyed == 0` separately:
+that conclusion follows from token conservation and the normal-return premise.
+Production templates that destroy T and return another value, or destroy T and
+trap, are outside this predicate. The general token machine can account for one
+destruction, but that is not a decoded theorem for arbitrary Drop bodies.
+
+The proof boundary is explicit:
+
+- **Rows and control flow.** Complete selected fixture files and descriptors are
+  consumed; unknown rows are refused. The admitted template decoder supports
+  straight-line scalar/record rows, not production If/Else/Loop/Break, unary or
+  float execution. Scalar tokens are retained without proving scalar semantics.
+- **Declared versus authenticated identity.** Lean descriptors supply the brand
+  used to label accesses. Its Instance record has a declared brand, whereas the
+  production PackageInstance obtains the original owner from authenticated
+  provider exports. The renamed declared-owner/family mismatch controls prove
+  descriptor consistency, not authentication or export visibility. Facade and
+  third-unit authentication are executable kernel controls.
+- **Actual facts and declarations.** Copy and destructor-target summaries come
+  from the restricted fixture graph. Reference paths are refused and the grammar
+  has no must-consume declarations, so `Actual.views` and `Actual.mustConsume` are
+  fixed false on successful decoding; `effects` is empty. These fields do not
+  prove the production qualifier/effect analyses. Schema checks shapes, Copy,
+  seals and primitive indices, but erases parsed record field names and has no
+  must-consume flag. Production's full substituted Type equality is stronger.
+- **Primitive table and quotation.** `canonicalPrimitiveCount` is pinned to the
+  seven entries of `src/ir.lkj::primitives()`: (), bool, i32, i64, usize, u8, f64.
+  Changes require updating the constant and fixture headers. `QuoteIR.lean`,
+  which turns fixture bytes into Lean strings, and agreement with the production
+  primitive table are unverified source-to-model obligations.
+- **Exposure.** Private-edit controls establish current correspondence, changed
+  rows, unchanged explicit exposure including the cleanup bound, and stale-row
+  refusal. `exposure_judgment_transport` is named equality bookkeeping; it does
+  not establish production cache-key adequacy. The identity reexport helper and
+  the unused reuse-premise theorem were removed.
+
+Only propext and Quot.sound are permitted axioms. Trusted obligations still
+include production decoding/comparison, authentication and collision resistance,
+semantic-key construction, ordinary ownership/type/effect checking, concrete
+layout/linking, and both execution engines. This is not a general CFG, arbitrary
+behavioral, destructor-execution or native-refinement theorem.
+
+Executable refusal controls cover foreign construction/projection/matching,
+forged provenance, changed instructions, non-Copy double use and family merging.
+Positives cover client Copy/Drop, third instantiation, facade reexport and both
+engines through the routes above. Stale warm code falsifies the implementation.
 
 The source driver currently requests package instances from imported packages.
 Mixing a concrete owner-local factory export with a consumer package instance of

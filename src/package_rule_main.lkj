@@ -275,10 +275,27 @@ fn brands(world: &mut World, values: &[ir::PackageTemplate]) {
     assert!(client.type_seal(7usize) != client.type_seal(8usize));
     world.stdout().write(b"ok package two distinct family brands and wrong unification refusal\n");
 }
+fn owner_family_agreement(world: &mut World, values: &[ir::PackageTemplate]) {
+    let mut conflicting = values.to_vec();
+    let representation = conflicting[1usize].representation;
+    if let ir::TypeKind::Struct { fields, .. } = &mut conflicting[1usize].program.types[representation].kind {
+        fields[0usize].name = "different".to_string();
+    }
+    // Both operations remain individually well-typed; their common family differs.
+    check::check(conflicting[1usize].program.clone()).unwrap();
+    let imports: Vec<Import> = Vec::new(); let instances: Vec<ir::PackageInstance> = Vec::new();
+    let errors = units::check_unit_with_packages("owner", "family-disagreement", load(world, "owner"),
+        &imports, &[0usize; 0], &[0usize; 0], &conflicting, &instances, &exports(&conflicting), None)
+        .err().unwrap();
+    assert_eq!(errors[0usize].code, "E_PACKAGE");
+    assert_eq!(errors[0usize].message, "package operations disagree on family declaration");
+    world.stdout().write(b"ok package owner family declaration disagreement refused\n");
+}
 fn main(mut world: World) {
     world.stdout().write(b"checking package template admission\n");
     let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
     world.stdout().write(b"package templates admitted\n");
+    owner_family_agreement(&mut world, &values);
     let sealed = runtime(&mut world); let context = native::units::Context::new(&sealed);
     world.stdout().write(b"package runtime checked\n");
     let first = positive(&mut world, &provider, "client-i64", 3usize, 7usize, &context);

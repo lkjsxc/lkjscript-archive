@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+sh formal/check-package-axiom-audit.sh
 lean=${LEAN:-lean}
 case "$("$lean" --version)" in
   'Lean (version 4.19.0,'*) ;;
@@ -12,11 +13,8 @@ trap 'rm -rf "$tmp"' EXIT
 export LEAN_PATH="$tmp"
 compile() {
   local name=$1 path=$2
-  "$lean" -DwarningAsError=true -o "$tmp/$name.olean" "$path" | tee "$tmp/$name.log"
-  awk '/depends on axioms:/ {
-    sub(/^.*depends on axioms: /,""); gsub(/\[|\]|,/, " ")
-    for (i=1;i<=NF;i++) if ($i!="propext" && $i!="Quot.sound") exit 1
-  }' "$tmp/$name.log"
+  "$lean" -DwarningAsError=true -o "$tmp/$name.olean" "$path" 2>&1 | tee "$tmp/$name.log"
+  awk -f formal/check-axiom-log.awk "$tmp/$name.log"
 }
 for name in Scalar Native Input; do compile "$name" "formal/$name.lean"; done
 compile PackageRule formal/PackageRule.lean

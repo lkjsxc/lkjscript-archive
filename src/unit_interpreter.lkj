@@ -1,6 +1,7 @@
-//! Interpret one raw client and a separately admitted provider. Only the unit
-//! binder selects the caller's imports. The interpreter receives no body-check
-//! verdict, so it can diagnose refused rows in a raw client independently.
+//! Link a raw client with a separately admitted provider. Package linkage
+//! invokes concrete correspondence and body guards to certify frame metadata.
+//! The runtime interpreter core remains independent and can diagnose refused
+//! non-package rows in the raw client.
 use crate::check::units::{self, CheckedUnit, Import};
 use crate::diagnostic::{Diagnostic, Span};
 use crate::{ir, interpreter};

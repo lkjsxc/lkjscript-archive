@@ -3,7 +3,8 @@ import Input
 
 /-! Strict complete-file decoder for the executed package controls. It supports
 scalar/record/reference declarations and straight-line rows in these fixtures.
-No unrecognized declaration, metadata or body row is silently skipped. -/
+No unrecognized declaration, metadata or body row is silently skipped. This is
+not a refinement proof for the production parser, schema or checker. -/
 namespace PackageRows
 open PackageRule
 
@@ -18,6 +19,8 @@ inductive Shape
   | scalar (key : List String) | record (fields : List Nat) | reference (to : Nat)
   deriving DecidableEq, Repr
 
+/-- Restricted declaration summary: record field names are parsed but erased.
+The grammar excludes must-consume syntax instead of modelling that flag. -/
 structure Decl where
   name : String
   shape : Shape
@@ -166,6 +169,9 @@ private def ownedGraph (p : Program) (principal : String) : Nat → Nat → Opti
     guard (!d.copy || (drops.isEmpty && children.all Prod.fst))
     return (d.copy,drops)
 
+/-- Successful ownedGraph paths exclude references; the declaration grammar
+excludes must-consume. Thus views/mustConsume are constant false in this slice,
+not independently derived production predicates. Effects are not modelled. -/
 def actual (p : Program) (principal : String) (ty : Nat) : Option Actual := do
   let (copy,targets) ← ownedGraph p principal (p.types.length + 1) ty
   return ⟨copy,if targets.isEmpty then none else some (String.intercalate ";" targets),false,false,[]⟩
@@ -269,6 +275,8 @@ private def initial (t : Template) : Option Form := do
 def flow (t : Template) : Option State := do
   run (entry (← initial t)) (← actions t.body.rows)
 
+/-- Normal-return make/take-shaped token transfer only. Production templates
+that destroy T, trap or branch are outside this decoded admission predicate. -/
 def template (rows : List String) (d : Descriptor) : Option Template := do
   guard d.mapping.isNone
   let p ← program rows
@@ -279,7 +287,7 @@ def template (rows : List String) (d : Descriptor) : Option Template := do
   let t : Template := ⟨d.brand,d.operation,d.argument,d.representation,f⟩
   guard (abstractRows t)
   let finished ← flow t
-  guard (finished.returned && finished.destroyed == 0)
+  guard finished.returned
   return t
 
 private def mapShape (types : List Nat) : Shape → Option Shape
@@ -287,12 +295,19 @@ private def mapShape (types : List Nat) : Shape → Option Shape
   | .record fs => return .record (← fs.mapM (fun i => types[i]?))
   | .reference to => return .reference (← types[to]?)
 
+/-- Pinned to src/ir.lkj::primitives(): (), bool, i32, i64, usize, u8, f64.
+This constant and the quoted fixture headers must change with that table; their
+agreement is an explicit source-to-model obligation, not a proved extraction. -/
+private def canonicalPrimitiveCount : Nat := 7
+
+/-- This summary checks shapes/Copy/seal and canonical primitive indices. It
+omits record field names and cannot represent must-consume declarations;
+production compares full substituted Type values, a stronger obligation. -/
 private def schema (owner client : Program) (t : Template) (d : Descriptor) (map : List Nat) : Bool := Id.run do
   if map.length != owner.types.length || !representation client d.argument d.representation then return false
   for (decl,i) in owner.types.zipIdx do
     let some to := map[i]? | return false
-    -- The seven canonical primitive slots keep their production IR indices.
-    if i < 7 then
+    if i < canonicalPrimitiveCount then
       if to != i then return false
     let some actual := client.types[to]? | return false
     if i != t.parameter && i != t.representation then
@@ -314,12 +329,12 @@ def candidate (ownerRows clientRows : List String) (td id : Descriptor)
 def admitted (ownerRows clientRows : List String) (td id : Descriptor) (consumer : String) : Bool :=
   ((candidate ownerRows clientRows td id consumer).map (fun (t,a,i) => corresponds t a i)).getD false
 
-/-- Ordinary client rows use the caller principal, regardless of owner-looking
-function names or the existence of a certified operation next to them. -/
+/-- Ordinary client rows receive only their explicitly permitted full brands,
+regardless of names or the existence of a certified operation next to them. -/
 def client (rows : List String) (d : Descriptor) (function : Nat) : Option Body := do
   body (← program rows) function d.argument d.representation d.brand false
 
-def clientAdmitted (rows : List String) (d : Descriptor) (function : Nat) (principal : String) : Bool :=
-  ((client rows d function).map (fun f => clientBodyOK principal f.rows)).getD false
+def clientAdmitted (rows : List String) (d : Descriptor) (function : Nat) (permitted : List Brand) : Bool :=
+  ((client rows d function).map (fun f => clientBodyOK permitted f.rows)).getD false
 
 end PackageRows

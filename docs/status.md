@@ -18,10 +18,16 @@
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
 - The [checked package rule](../formal/package-rule.md) admits sealed `Vault<T>`
   make/take operations at opaque owned T and checks every concrete specialization.
-  Client Copy/Drop, facade brands and both engines have focused controls; private
+  Client Copy/Drop and facade brands have focused executable controls; private
   package-body edits preserve consumer semantic admission while native keys retain
-  changed code. The [D1 probe](../formal/generic-owners.md) retains the ordinary
-  generic limitations that motivated this bounded extension.
+  changed code. Package-frame isolation is exercised by the raw linked-unit
+  interpreter harness; source interpreter comparisons use the whole-program route.
+  Lean proves full declared-brand access and normal single-payload transfer for
+  decoded straight-line make/take at i64, affine Item and client-Drop Item. It does
+  not authenticate those brands, execute destructors/effects, cover production
+  CFGs, or prove native refinement; its restricted declaration schema and unverified
+  fixture quotation remain explicit boundaries. The [D1 probe](../formal/generic-owners.md)
+  retains the ordinary generic limitations that motivated this bounded extension.
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
@@ -48,7 +54,8 @@
 
 Extend checked packages with an explicit constrained callee/witness contract before
 library-scale families, then measure definition-only replay and unspecialized bodies.
-The current proof covers decoded straight-line package controls, not full native refinement.
+The current proof covers normal-return decoded straight-line package controls;
+production control flow and T-destroying templates are outside that theorem.
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)

@@ -1,15 +1,19 @@
 import Init
 
-/-! Bounded package judgment. The decoder checks the type map; ordinary scalar
+/-! Bounded package judgment. The decoder checks a restricted type-map summary; scalar
 and general ownership checking remain production obligations. The parameter is
 opaque: this model permits transfer and cleanup, never representation inspection. -/
 namespace PackageRule
 
+/-- Declared fixture label. Authentication of the selected production package
+and its original owner is a separate boundary obligation. -/
 structure Brand where
   principal : String
   family : String
   deriving DecidableEq, Repr
 
+/-- Supplied model facts; decoded controls bind their Copy/Drop summaries to the
+restricted fixture graph. Production fact derivation remains outside this type. -/
 structure Actual where
   copy : Bool
   drop : Option String
@@ -70,6 +74,8 @@ structure Template where
   body : Body
   deriving DecidableEq, Repr
 
+/-- The model records a declared brand to label decoded accesses. Production
+PackageInstance has no owner field: authenticated provider lookup supplies it. -/
 structure Instance where
   brand : Brand
   operation : String
@@ -146,7 +152,8 @@ theorem instruction_mutation_refused (different : i.body.rows ≠ t.body.rows) :
   | false => rfl
   | true => exact False.elim (different (correspondence_rows h))
 
-/-- A certificate designates only its operation frame, never surrounding code. -/
+/-- A certificate designates only its operation frame, never surrounding code.
+Its selected template brand is declared here, not cryptographically authenticated. -/
 structure Certificate where
   template : Template
   actual : Actual
@@ -154,30 +161,27 @@ structure Certificate where
   abstractOK : abstractRows template = true
   correspondence : corresponds template actual candidate = true
 
-def Certificate.principal (c : Certificate) : String := c.template.brand.principal
-
 theorem certified_access (c : Certificate) (member : r ∈ c.candidate.body.rows)
-    (access : r.op.access = some b) : b.principal = c.principal := by
-  exact congrArg Brand.principal
-    (correspondence_access c.abstractOK c.correspondence member access)
+    (access : r.op.access = some b) : b = c.template.brand :=
+  correspondence_access c.abstractOK c.correspondence member access
 
-def clientRowOK (principal : String) (r : Row) : Bool :=
-  match r.op.access with | none => true | some b => b.principal == principal
+/-- Allowed brands are explicit full (principal, family) labels. Possessing a
+certificate does not add its brand to any ordinary client's allowed list. -/
+def clientRowOK (permitted : List Brand) (r : Row) : Bool :=
+  match r.op.access with | none => true | some b => decide (b ∈ permitted)
 
-def clientBodyOK (principal : String) (rows : List Row) : Bool :=
-  rows.all (clientRowOK principal)
+def clientBodyOK (permitted : List Brand) (rows : List Row) : Bool :=
+  rows.all (clientRowOK permitted)
 
-theorem client_no_privilege (admit : clientBodyOK principal rows = true)
+theorem client_access_permitted (admit : clientBodyOK permitted rows = true)
+    (member : row ∈ rows) (access : row.op.access = some b) : b ∈ permitted := by
+  have one := List.all_eq_true.mp admit row member
+  simpa [clientRowOK,access] using one
+
+theorem client_no_privilege (admit : clientBodyOK permitted rows = true)
     (member : row ∈ rows) (access : row.op.access = some b)
-    (foreign : b.principal ≠ principal) : False := by
-  have permit := List.all_eq_true.mp admit row member
-  simp [clientRowOK,access,foreign] at permit
-
-def reexport (c : Certificate) (_facade : String) : Certificate := c
-
-theorem reexport_brand (c : Certificate) :
-    (reexport c facade).candidate.brand = c.template.brand :=
-  correspondence_brand c.correspondence
+    (foreign : b ∉ permitted) : False :=
+  foreign (client_access_permitted admit member access)
 
 theorem distinct_families (left right : Certificate)
     (different : left.template.brand.family ≠ right.template.brand.family) :
@@ -334,7 +338,7 @@ structure Admission where
 
 theorem admitted_package_sound (a : Admission) :
     (∀ r ∈ a.certificate.candidate.body.rows, ∀ b,
-      r.op.access = some b → b.principal = a.certificate.principal) ∧
+      r.op.access = some b → b = a.certificate.template.brand) ∧
     actions a.certificate.candidate.body.rows = some a.code ∧
     a.result.carrier = none ∧ a.result.destroyed = 0 := by
   refine ⟨fun r hr b hb => certified_access a.certificate hr hb, ?_, ?_⟩
@@ -352,8 +356,9 @@ theorem admitted_copy_drop (a : Admission) :
   have owned := correspondence_owned a.certificate.correspondence
   exact ⟨owned,fun copy => copy_has_no_drop owned copy⟩
 
-/-- Cleanup uses actual checked type facts, never a producer-supplied destructor
-name. A moved payload leaves a shell whose cleanup cannot destroy that payload. -/
+/-- Select the destructor summary carried by Actual. Decoded controls obtain it
+from their fixture graph; authenticated production facts remain a separate
+obligation. A moved shell has no payload cleanup in this model. -/
 def cleanupTarget (a : Actual) (ownsPayload : Bool) : Option String :=
   if ownsPayload then a.drop else none
 
@@ -395,31 +400,24 @@ theorem exposure_cleanup_bound (old current : Certificate) (same : expose old = 
     old.template.cleanupBound = current.template.cleanupBound :=
   congrArg Exposure.cleanupBound same
 
-theorem changed_cleanup_prevents_reuse (old current : Certificate)
+theorem changed_cleanup_changes_exposure (old current : Certificate)
     (different : old.template.cleanupBound ≠ current.template.cleanupBound) :
     expose old ≠ expose current :=
   fun same => different (exposure_cleanup_bound old current same)
 
-/-- Equality supplies a dependency-bound reuse condition. This does not prove
-production cache adequacy, concrete effects, or backend refinement. -/
-theorem exposure_reuse (old current : Certificate) (same : expose old = expose current)
+/-- Equality bookkeeping for this explicit exposure projection. It does not
+prove production cache adequacy, authentication, effects, or backend refinement. -/
+theorem exposure_judgment_transport (old current : Certificate) (same : expose old = expose current)
     (consumerJudgment : Exposure → Prop) :
     consumerJudgment (expose old) ↔ consumerJudgment (expose current) := by rw [same]
-
-theorem reused_client_no_privilege (old current : Certificate)
-    (_same : expose old = expose current)
-    (admitted : clientBodyOK principal rows = true)
-    (member : row ∈ rows) (access : row.op.access = some b)
-    (foreign : b.principal ≠ principal) : False :=
-  client_no_privilege admitted member access foreign
 
 #print axioms admitted_package_sound
 #print axioms admitted_copy_drop
 #print axioms correspondence_rows
 #print axioms instruction_mutation_refused
 #print axioms certified_access
+#print axioms client_access_permitted
 #print axioms client_no_privilege
-#print axioms reexport_brand
 #print axioms distinct_families
 #print axioms step_mass
 #print axioms normal_return_preserves_payload
@@ -429,7 +427,6 @@ theorem reused_client_no_privilege (old current : Certificate)
 #print axioms copy_has_no_payload_cleanup
 #print axioms cleanup_target_bound
 #print axioms exposure_cleanup_bound
-#print axioms changed_cleanup_prevents_reuse
-#print axioms exposure_reuse
-#print axioms reused_client_no_privilege
+#print axioms changed_cleanup_changes_exposure
+#print axioms exposure_judgment_transport
 end PackageRule
