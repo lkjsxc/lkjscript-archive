@@ -2,8 +2,8 @@ import IRStepDecode
 import PointFacts
 
 /-! One instruction at a time, with explicit normal, conditional, backedge,
-    return and trap cuts. The numeric domain is exact on closed nonnegative
-    words and a conservative three-way order quotient for arbitrary slice
+    return and trap cuts. The numeric domain is exact on closed 64-bit word patterns
+    (signed interpretation is determined by the decoded type) and a conservative three-way order quotient for arbitrary slice
     arguments. The latter has a fixed cut (the incoming count), not a
     loop-iteration-specific symbolic name. -/
 namespace Lkj.IRStep
@@ -74,25 +74,25 @@ structure State where
 
 def State.get (s : State) (a : Nat) : Option Value := s.slots[a]?.join
 
-private def consume (xs : Slots) (a : Nat) : Option Slots := do
+def consume (xs : Slots) (a : Nat) : Option Slots := do
   let _ ← xs[a]?.join
   return xs.set a none
 
-private def put (xs : Slots) (d : Nat) (v : Value) : Option Slots := do
+def put (xs : Slots) (d : Nat) (v : Value) : Option Slots := do
   guard (xs[d]? == some none)
   return xs.set d (some v)
 
-private def consumes (xs : Slots) (as : List Nat) : Option Slots :=
+def consumes (xs : Slots) (as : List Nat) : Option Slots :=
   as.foldlM consume xs
 
-private def loanOf (base : Nat) (exclusiveOnly : Bool) : Option Value → Bool
+def loanOf (base : Nat) (exclusiveOnly : Bool) : Option Value → Bool
   | some (.loan owner exclusive _ _) => owner == base && (!exclusiveOnly || exclusive)
   | _ => false
 
 def hasLoan (s : State) (base : Nat) : Bool := s.slots.any (loanOf base false)
 def hasExclusive (s : State) (base : Nat) : Bool := s.slots.any (loanOf base true)
 
-private def invalidate (xs : Slots) (base : Nat) : Slots :=
+def invalidate (xs : Slots) (base : Nat) : Slots :=
   xs.map (fun v => match v with
     | some (.num n (.seen owner _)) =>
       if owner == base then some (.num n .conflict) else v
@@ -100,7 +100,7 @@ private def invalidate (xs : Slots) (base : Nat) : Slots :=
 
 def Rank.choices : List Rank := [.below,.equal,.above]
 
-private def numbers (p : Program) (d n : Nat) : List Number :=
+def numbers (p : Program) (d n : Nat) : List Number :=
   match p.mode with
   | .vector => [.exact n]
   | .point => if (p.locals[d]?).map Decl.ty == some .usize then Rank.choices.map .rank else [.opaque]
@@ -125,23 +125,58 @@ theorem compare_rank_sound (op : Comparison) {a b : Rank} {cut x y : Nat}
   cases a <;> cases b <;> cases op <;>
     simp_all [Rank.represents,Rank.code,compare,cmpNat] <;> omega
 
-/-- No silent arithmetic overflow or negative signed result is admitted in
-    exact mode. Signed-negative normal paths are unsupported (refuse), not
-    spuriously considered traps. Unknown word arithmetic in point mode
-    includes every rank/opaque normal result and the terminal trap. -/
-private def arithmetic (p : Program) (d : Nat) (op : Arith) (x y : Number) :
+/-- Mathematical interpretation of the exact bits at a typed scalar slot.
+    The checked result is constructed only after checking its full-width
+    signed or unsigned range. Negative signed results are normal words. -/
+def wordInt (ty : Ty) (w : Word) : Int :=
+  if ty == .i64 then w.toInt else Int.ofNat w.toNat
+
+def mathArith (op : Arith) (x y : Int) : Int :=
+  match op with | .add => x+y | .sub => x-y | .mul => x*y
+
+def inWord (ty : Ty) (n : Int) : Bool :=
+  if ty == .i64 then decide (-(2^63 : Int) ≤ n ∧ n < 2^63)
+  else decide (0 ≤ n ∧ n < 2^64)
+
+def checkedWord (ty : Ty) (op : Arith) (x y : Word) : Option Word :=
+  let n := mathArith op (wordInt ty x) (wordInt ty y)
+  if inWord ty n then some (BitVec.ofInt 64 n) else none
+
+def compareWord (ty : Ty) (op : Comparison) (x y : Word) : Bool :=
+  if ty == .i64 then
+    match op with
+    | .lt => decide (x.toInt < y.toInt)
+    | .le => decide (x.toInt ≤ y.toInt)
+  else cmpNat op x.toNat y.toNat
+
+def compareTyped (ty : Ty) (op : Comparison) (x y : Number) : List Bool :=
+  match x,y with
+  | .exact a,.exact b => [compareWord ty op (BitVec.ofNat 64 a) (BitVec.ofNat 64 b)]
+  | _,_ => compare op x y
+
+/-- The exact domain interprets the full word pattern using the decoded
+    scalar type. The quotient includes every normal rank and the trap. -/
+def arithmetic (p : Program) (d : Nat) (op : Arith) (x y : Number) :
     Option (List Number × Bool) := do
   let ty ← p.locals[d]?
   match x,y with
   | .exact a,.exact b =>
-    if op == .sub && a < b then
-      if ty.ty == .i64 then none else some ([],true)
-    else
-      let n := match op with | .add => a+b | .sub => a-b | .mul => a*b
-      let limit : Nat := if ty.ty == .i64 then 2^63 else 2^64
-      if n < limit then some ([.exact n],false) else some ([],true)
+    match checkedWord ty.ty op (BitVec.ofNat 64 a) (BitVec.ofNat 64 b) with
+    | some w => some ([.exact w.toNat],false)
+    | none => some ([],true)
   | _,_ =>
     return (numbers p d 0,true)
+
+/-- The ideal backing capacity at a committed length. Formal6 verifies
+    physical effects only through the ordered prefix of six elements;
+    the extra cases do not grant a physical certificate. -/
+def capacityAt : Nat → Nat
+  | 0 => 0
+  | n+1 =>
+    let c := capacityAt n
+    if n == c then max 4 (2*c) else c
+
+def allocationNeeded (n : Nat) : Bool := n == capacityAt n
 
 inductive Delta where
   | keep | new | append (item : Nat) | dispose | failedPush (item : Nat)
@@ -166,12 +201,12 @@ def Transition.apply (s : State) (t : Transition) : State :=
 def trapPC (p : Program) (pc : Nat) : Nat := p.code.length + pc
 def returnPC (p : Program) : Nat := 2*p.code.length
 
-private def normal (pc : Nat) (xs : Slots) (effect : Delta := .keep) : Transition :=
+def normal (pc : Nat) (xs : Slots) (effect : Delta := .keep) : Transition :=
   ⟨.normal,pc+1,xs,effect⟩
-private def trap (p : Program) (pc : Nat) (s : State) (effect : Delta := .keep) : Transition :=
+def trap (p : Program) (pc : Nat) (s : State) (effect : Delta := .keep) : Transition :=
   ⟨.trap,trapPC p pc,s.slots,effect⟩
 
-private def outputs (pc : Nat) (xs : Slots) (d : Nat) (vs : List Value) :
+def outputs (pc : Nat) (xs : Slots) (d : Nat) (vs : List Value) :
     Option (List Transition) :=
   vs.mapM (fun v => do return normal pc (← put xs d v))
 
@@ -245,24 +280,26 @@ def sliceIndex (s : State) (base ix : Nat) : Bool :=
   | some (.slice extent), some (.num (.rank i) .plain) => i.code < extent.code
   | _,_ => false
 
-/-- Transfer of *one* decoded row. This is independent of the safety
-    obligations: a stale numeric index still executes, and a potentially
-    out-of-bounds read has a trap edge. The verifier separately checks
-    whether the desired fact holds before the instruction. -/
-private def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Transition)
-  | .literal d n => outputs pc s.slots d ((numbers p d n).map (fun x => .num x .plain))
+def Ty.overwritable : Ty → Bool
+  | .item | .vec => false
+  | _ => true
+
+/-- Transfer of one decoded row, independent of safety obligations. A stale
+    numeric index still executes; possible bounds faults have trap edges. -/
+def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Transition)
+  | .literal d n => outputs pc s.slots d ((numbers p d (BitVec.ofNat 64 n).toNat).map (fun x => .num x .plain))
   | .unit d => outputs pc s.slots d [.unit]
   | .copy d a => do
     guard (!hasExclusive s a)
     outputs pc s.slots d [← s.get a]
   | .move d a assign => do
-    guard (d != a && !hasLoan s a && !hasLoan s d)
+    guard (!hasLoan s a && !hasLoan s d)
     let v ← s.get a
     let xs ← consume s.slots a
     let xs := if v == .vector then invalidate xs a else xs
     let target ← p.locals[d]?
-    if (s.get d).isSome then
-      guard (assign && target.mutable && (target.ty.scalar || target.ty == .flag || target.ty == .unit))
+    if assign && (s.get d).isSome then
+      guard (target.mutable && target.ty.overwritable)
       return [normal pc (xs.set d (some v))]
     else outputs pc xs d [v]
   | .drop a => do
@@ -279,7 +316,8 @@ private def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Tr
   | .cmp d a b op => do
     let .num x _ ← s.get a | none
     let .num y _ ← s.get b | none
-    outputs pc (← consumes s.slots [a,b]) d ((compare op x y).map .flag)
+    let ty ← p.locals[a]?
+    outputs pc (← consumes s.slots [a,b]) d ((compareTyped ty.ty op x y).map .flag)
   | .not d a => do
     let .flag b ← s.get a | none
     outputs pc (← consume s.slots a) d [.flag (!b)]
@@ -293,7 +331,7 @@ private def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Tr
     guard (!s.created && s.contents.isNone)
     return [normal pc (← put s.slots d .vector) .new]
   | .item d a => do
-    let .num (.exact i) .plain ← s.get a | none
+    let .num (.exact i) _ ← s.get a | none
     outputs pc (← consume s.slots a) d [.item i]
   | .borrow d base exclusive ix => do
     guard (s.get base == some .vector && !(if exclusive then hasLoan s base else hasExclusive s base))
@@ -317,7 +355,7 @@ private def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Tr
     guard (s.get base == some .vector && rev == xs.length &&
       !(consumed.any (loanOf base false)))
     let ts := [normal pc (← put consumed d .unit) (.append i)]
-    return ts ++ (if xs.length == 0 || xs.length == 4 then [trap p pc s (.failedPush i)] else [])
+    return ts ++ (if allocationNeeded xs.length then [trap p pc s (.failedPush i)] else [])
   | .readVec d base ix => do
     guard (s.get base == some .vector && !hasExclusive s base)
     let xs ← s.contents
@@ -332,21 +370,23 @@ private def opNext (p : Program) (pc : Nat) (s : State) : Op → Option (List Tr
     let x ← xs[i]?
     outputs pc s.slots d [.num (.exact x) .plain]
 
+def instrNext (p : Program) (pc : Nat) (s : State) : Instr → Option (List Transition)
+  | .op op => opNext p pc s op
+  | .branch a yes no => do
+    let .flag b ← s.get a | none
+    return [⟨if b then .yes else .no,if b then yes else no,← consume s.slots a,.keep⟩]
+  | .jump kind q => return [⟨kind,q,s.slots,.keep⟩]
+  | .ret a => do
+    let .num _ _ ← s.get a | none
+    let xs ← consume s.slots a
+    guard (xs.all Option.isNone && s.contents.isNone)
+    return [⟨.returned,returnPC p,xs,.keep⟩]
+
 def successors (p : Program) (pc : Nat) (s : State) : Option (List Transition) :=
   if pc ≥ p.code.length then
     if pc ≤ returnPC p then some [] else none
   else do
-    match ← p.code[pc]? with
-    | .op op => opNext p pc s op
-    | .branch a yes no => do
-      let .flag b ← s.get a | none
-      return [⟨if b then .yes else .no,if b then yes else no,← consume s.slots a,.keep⟩]
-    | .jump kind q => return [⟨kind,q,s.slots,.keep⟩]
-    | .ret a => do
-      let .num _ _ ← s.get a | none
-      let xs ← consume s.slots a
-      guard (xs.all Option.isNone && s.contents.isNone)
-      return [⟨.returned,returnPC p,xs,.keep⟩]
+    instrNext p pc s (← p.code[pc]?)
 
 def safe (p : Program) (pc : Nat) (s : State) : Bool :=
   match p.code[pc]? with
@@ -565,6 +605,14 @@ theorem reachable {p : Program} {vs : VisitTable} (ok : closed p vs = true) :
 theorem safe_reachable {p : Program} (ok : verify p = true)
     {pc s} (path : Reach (Start p) (Edge p) pc s) : safe p pc s = true :=
   (Bool.and_eq_true_iff.mp (closed_at ok (reachable ok pc s path))).1
+
+theorem successors_reachable {p : Program} (ok : verify p = true)
+    {pc s} (path : Reach (Start p) (Edge p) pc s) :
+    ∃ ts, successors p pc s = some ts := by
+  have h := (Bool.and_eq_true_iff.mp (closed_at ok (reachable ok pc s path))).2
+  cases hn : successors p pc s with
+  | none => simp [hn] at h
+  | some ts => exact ⟨ts,rfl⟩
 
 theorem delta_reachable {p : Program} (ok : verify p = true)
     {pc s t} (path : Reach (Start p) (Edge p) pc s) (move : Step p pc s t) :

@@ -118,3 +118,15 @@ and executable transfer audit check operand roles and edge effects.
 The former native omission experiment remains historical; no permission
 is exported from this replay. It is not a production gate, a production
 simulation, or a new certificate format.
+
+The same experiment now includes a concrete operational refinement:
+`IRStepConcrete` stores exact typed 64-bit words, descriptors, backing
+contents and loans; `IRStepRefine` proves entry, every opcode transition
+(including arithmetic and allocation traps), and concrete path projection.
+`IRStepSafety` reflects verified reachability into actual bounds, current
+stamps, loan exclusion and push readiness/delta safety. Both binding
+predicates export these consequences; a proof-carrying driver witnesses
+the three actual positive executions and two allocation refusals. Run
+`bash formal/ir-step/check-refine.sh` after the combined replay. Production
+interpreter/native correspondence to this concrete semantics, ABI, host
+allocation and general calls remain outside the proof. No guard omission.
