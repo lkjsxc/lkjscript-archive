@@ -73,7 +73,9 @@ records project decisions.
 - Keep collection algorithms in checked source. Preserve primitive index inference and source
  method precedence when adding trait indexing. Collection tests need separate content and drop
  oracles on inputs that actually rearrange elements: exactly-once destruction alone does not
- detect a silently removed payload (collections stream, 2026-12-07; see
+ detect a silently removed payload. Cross-language witnesses assert shared semantic laws;
+ keep implementation-specific key-call budgets in their own engine tests when the API leaves
+ call counts unspecified (collections stream, 2026-12-07; see
  `tools/collection-ordering-test.sh`).
 - The checker owns dynamic separation: retain owner-bound nested partition paths and separate
  alternatives at joins; reject static-site reuse while a loan or scoped effect retains that

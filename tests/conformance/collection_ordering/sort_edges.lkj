@@ -9,12 +9,7 @@ fn verify(count: usize, mode: usize) {
         keys.push(key);
         rows.push(Row { key, id, payload: Box::new(id) });
     }
-    let mut calls = 0usize;
-    rows.sort_by_key(|row| { calls += 1; row.key });
-    let mut levels = 0usize;
-    let mut width = 1usize;
-    while width < count { levels += 1; width *= 2; }
-    assert!(calls <= 2 * count * levels);
+    rows.sort_by_key(|row| row.key);
     assert_eq!(rows.len(),count);
     // Independent rank oracle: count smaller keys and earlier equal keys in
     // the original sequence. It shares no merge/run/permutation mechanism.

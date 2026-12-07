@@ -56,7 +56,12 @@ return. Traps are terminal; unwinding and cleanup after traps are not claimed.
 Inputs include empty/singleton values, all-equal and repeated keys, ascending
 and descending structure, odd sizes and merge boundaries through 257 elements,
 a mutating key closure, owned String keys, and non-Copy String/Box/Drop payloads.
-A loose comparison-count bound rejects a quadratic key-sort substitution.
+A separate `sort_cost` case runs on both lkjscript engines and bounds key calls
+by `2 * n * ceil(log2(n))`, rejecting a quadratic key-sort substitution on the
+larger inputs. It qualifies this implementation. The shared Rust witness in
+`sort_edges` retains only content, rank, stability and affine-payload laws: Rust
+may use a different stable algorithm and the API leaves exact key-call counts
+unspecified.
 Returned heap views cannot survive mutation; non-ordered key types refuse.
 
 ### Observable heap destruction
