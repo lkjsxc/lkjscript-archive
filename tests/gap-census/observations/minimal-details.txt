@@ -9,11 +9,19 @@ tests/gap-census/minimal/multi-index-mut.lkj:1:1: E_BLOCKED remaining semantic a
 
 === binary-heap ===
 $ target/lkjscript check tests/gap-census/minimal/binary-heap.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/binary-heap.lkj:1:1: E_IMPORT unresolved or cyclic import std::collections::BinaryHeap
-tests/gap-census/minimal/binary-heap.lkj:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted
+$ target/lkjscript run tests/gap-census/minimal/binary-heap.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/binary-heap.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === arena-incarnation ===
 $ target/lkjscript check tests/gap-census/minimal/arena-incarnation.lkj
@@ -193,11 +201,19 @@ stderr:
 
 === sort-by-key ===
 $ target/lkjscript check tests/gap-census/minimal/sort-by-key.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/sort-by-key.lkj:3:5: E_UNSUPPORTED method sort_by_key on Vec<(i64, i64)> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/sort-by-key.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/sort-by-key.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/sort-by-key.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === const-expression ===
 $ target/lkjscript check tests/gap-census/minimal/const-expression.lkj
@@ -227,19 +243,35 @@ tests/gap-census/minimal/affine-array-destructure.lkj:1:1: E_BLOCKED remaining s
 
 === swap-remove ===
 $ target/lkjscript check tests/gap-census/minimal/swap-remove.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/swap-remove.lkj:3:5: E_UNSUPPORTED method swap_remove on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/swap-remove.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/swap-remove.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/swap-remove.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === vec-insert ===
 $ target/lkjscript check tests/gap-census/minimal/vec-insert.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/vec-insert.lkj:3:5: E_UNSUPPORTED method insert on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/vec-insert.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/vec-insert.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/vec-insert.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === borrowed-array-iterator ===
 $ target/lkjscript check tests/gap-census/minimal/borrowed-array-iterator.lkj

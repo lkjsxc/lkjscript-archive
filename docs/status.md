@@ -2,6 +2,9 @@
 
 ## Compiler
 
+- Source BinaryHeap and stable Vec sort_by_key preserve affine payloads without new IR or checker rules.
+  [Ordering, permutation and cleanup qualification](../tests/collection-ordering/README.md)
+
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
 - Dynamic `disjoint_mut(i, j)` creates owner-bound mutable element loans for Vec, arrays and slices.
