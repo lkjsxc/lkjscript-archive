@@ -76,7 +76,9 @@ records project decisions.
  alternatives at joins; reject static-site reuse while a loan or scoped effect retains that
  partition. See `tools/disjoint-loans-test.sh`.
 - Offer lending mutable traversal when escaping elements cannot prove disjoint origins.
- Preserve applicable source receiver selection when extending the library.
+ Preserve applicable source receiver selection when extending the library. This precedence
+ concerns method-name selection only; overlapping source and library trait implementations
+ remain coherence errors.
 
 ## Macros and tokens
 

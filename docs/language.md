@@ -560,6 +560,12 @@ a temporary remainder is destroyed at the end of its statement. Early break
 and return destroy every remaining iterator or array element exactly once.
 Ordinary dynamic indexing still cannot move an affine element.
 
+The library provides `impl<T, const N: usize> IntoIterator for [T; N]`.
+This supersedes manual array implementations: another `IntoIterator` impl
+for an overlapping array type is an `E_TRAIT` coherence error. Remove the
+manual impl to use standard array iteration, or wrap the array in a nominal
+type and implement custom iteration on that type.
+
 `Vec::from_array([T; N])` consumes a fixed array into a Vec without requiring
 Copy, Clone or Default. It is a producer expansion into checked constant-slot
 reads and ordinary Vec pushes. Array iteration uses this conversion and the
@@ -1581,7 +1587,16 @@ Collection for holds iterable temporaries in an outer match, loops over next and
 binds each item with an irrefutable let. Non-unit bodies/refutable patterns reject;
 break/continue/return/exhaustion preserve item/iterator cleanup. Numeric ranges
 share binding machinery. No iteration IR operation or nominal-name shortcut exists.
-Shared Vec/slice/map/set and owned Vec/Option/map/set iteration are supported. Returning an element view can retain the loop iterator temporary; for an immutable self field of canonical Vec type, index self.FIELD directly and advance before the original body, preserving continue and order. Custom iteration/index/deref or iterator cleanup needs its own proof. IntoIterator for &mut Vec<T> is absent: evaluate the collection once, then use an index loop that advances before borrowing each element, so continue still progresses. Borrowed arrays use &values[..] for shared slice iteration. Owned arrays need an IntoIterator implementation; index them, or use vec![elements] for owned literal iteration.
+Shared Vec/slice/map/set and owned Vec/Option/map/set/fixed-array iteration are
+supported. Returning an element view can retain the loop iterator temporary;
+for an immutable self field of canonical Vec type, index self.FIELD directly
+and advance before the original body, preserving continue and order. Custom
+iteration/index/deref or iterator cleanup needs its own proof.
+IntoIterator for &mut Vec<T> is absent: evaluate the collection once, then use
+an index loop that advances before borrowing each element, so continue still
+progresses. Borrowed arrays use &values[..] for shared slice iteration.
+Fixed arrays use the standard by-value implementation; Copy arrays remain
+usable afterward, and affine arrays transfer their elements to the iterator.
 
 enumerate/skip/take/zip are source adapters; chain currently needs identical
 iterator types to prove Item equality. map/filter/filter_map/inspect store the

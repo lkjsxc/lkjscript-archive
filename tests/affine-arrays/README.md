@@ -46,6 +46,13 @@ the temporary elements and their drop has no owner effect. The ordinary owned it
 unvisited suffix. Break, return and explicit iterator destruction use that
 existing source cleanup. There is no Copy, Clone or Default bound on elements.
 
+The standard array trait implementation preserves Copy value behavior but
+supersedes manual array `IntoIterator` implementations. An overlapping manual
+impl is an `E_TRAIT` coherence error, not a higher-priority provider. Remove
+it to use standard iteration, or implement custom iteration on a nominal
+wrapper. Source controls cover both the overlap refusal and a wrapper whose
+iteration differs from the standard array sequence.
+
 Affine fixed-array patterns emit literal slots; Copy arrays and dynamic slices
 retain their previous pattern lowering. Unnamed elements in a named array live
 until its scope ends. Unnamed elements in a temporary end at the statement.
@@ -112,6 +119,7 @@ owner conservation, not a claim of universal Rust destructor-order parity.
 | Slot zero of a zero-length array | E_TYPE | M_INVALID_IR |
 | Moving a borrowed slot | E_BORROW | Not separately exercised unchecked |
 | Duplicate pattern name | E_TYPE | Rejected before IR production |
+| Manual array IntoIterator impl overlapping the library impl | E_TRAIT | Rejected before IR production |
 | Whole-array use after partial move | E_MOVE | Not separately exercised unchecked |
 | Partial move through custom Drop | E_MOVE | Not separately exercised unchecked |
 
