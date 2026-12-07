@@ -692,6 +692,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
             for j in previous.matching(optional_name(&head)) {
                 let (b, bt, previous_index) = normalized[j];
                 let previous = &source.impls[previous_index];
+                if operator_domains::disjoint(source, implementation, previous, &identity) { continue; }
                 if !implementation.constants.is_empty() && !previous.constants.is_empty() {
                     if let (Some(left), Some(right)) = (constant_receiver_nominal(source, implementation.target),
                         constant_receiver_nominal(source, previous.target)) {

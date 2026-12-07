@@ -62,29 +62,38 @@ fn primitive_operand(source: &Program, implementation: &Impl, first: TypeId) -> 
         if frame.is_none() && implementation.generics.iter().any(|parameter|
             !parameter.lifetime && !parameter.constant && parameter.name == path.name) { return true; }
         if crate::resolve::intrinsic_type_name(&path.name) {
-            return matches!(path.name.as_str(), "bool" | "char" | "f32" | "f64"
-                | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
-                | "i8" | "i16" | "i32" | "i64" | "i128" | "isize");
+            return scalar(&path.name);
         }
         return true;
     }
 }
 
-pub(super) fn validate(source: &Program, implementation: &Impl, identity: &TraitIdentity) -> Result<(), Diagnostic> {
-    let TraitIdentity::Declared(owner) = identity else { return Ok(()); };
+fn scalar(name: &str) -> bool {
+    matches!(name, "bool" | "char" | "f32" | "f64"
+        | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize")
+}
+
+fn operator(source: &Program, identity: &TraitIdentity) -> Option<usize> {
+    let TraitIdentity::Declared(owner) = identity else { return None; };
     let declaration = &source.traits[*owner];
-    if declaration.module != "$std::ops" || implementation.module == "$std"
-        || implementation.module.starts_with("$std::") { return Ok(()); }
+    if declaration.module != "$std::ops" { return None; }
     if !matches!(declaration.name.as_str(),
         "Add" | "Sub" | "Mul" | "Div" | "Rem" | "BitOr" | "BitAnd" | "BitXor" | "Shl" | "Shr"
         | "AddAssign" | "SubAssign" | "MulAssign" | "DivAssign" | "RemAssign"
         | "BitOrAssign" | "BitAndAssign" | "BitXorAssign" | "ShlAssign" | "ShrAssign" | "Neg" | "Not") {
-        return Ok(());
+        return None;
     }
+    Some(*owner)
+}
+
+pub(super) fn validate(source: &Program, implementation: &Impl, identity: &TraitIdentity) -> Result<(), Diagnostic> {
+    let Some(owner) = operator(source, identity) else { return Ok(()); };
+    if implementation.module == "$std" || implementation.module.starts_with("$std::") { return Ok(()); }
     if !primitive_operand(source, implementation, implementation.target) { return Ok(()); }
     // Existing explicit RHS contracts permit a nominal RHS on a primitive LHS,
     // such as Shl<Count> for u64. They do not reopen the all-primitive domain.
-    if matches!(declaration.name.as_str(), "Div" | "Shl" | "Shr") {
+    if matches!(source.traits[owner].name.as_str(), "Div" | "Shl" | "Shr") {
         let Some(trait_ty) = implementation.trait_ty else { return Ok(()); };
         let Type::Path(path) = &source.types[trait_ty].kind else { return Ok(()); };
         if let Some(rhs) = path.args.first() {
@@ -93,4 +102,28 @@ pub(super) fn validate(source: &Program, implementation: &Impl, identity: &Trait
     }
     Err(Diagnostic::new(implementation.span, "E_TRAIT",
         "primitive operator implementations belong to the source library"))
+}
+
+fn nominal_head(source: &Program, implementation: &Impl) -> Option<bool> {
+    // This refinement applies only to direct nongeneric heads. In particular,
+    // a parameter named i64 is never mistaken for the primitive i64 type.
+    if !implementation.generics.is_empty() { return None; }
+    let Type::Path(path) = &source.types[implementation.target].kind else { return None; };
+    if path.qualification.is_some() || !path.args.is_empty() || !path.bindings.is_empty() { return None; }
+    if let Some(declaration) = path.declaration {
+        let declaration = &source.declarations[declaration];
+        if path.name == declaration.name && matches!(declaration.item, Item::Struct(_) | Item::Enum(_)) {
+            return Some(true);
+        }
+        return None;
+    }
+    if scalar(&path.name) { Some(false) } else { None }
+}
+
+pub(super) fn disjoint(source: &Program, left: &Impl, right: &Impl, identity: &TraitIdentity) -> bool {
+    if operator(source, identity).is_none() { return false; }
+    // Approximate term spelling cannot make a declared nominal and a primitive
+    // overlap. Aliases, generic headers and projections keep ordinary unification.
+    matches!((nominal_head(source, left), nominal_head(source, right)),
+        (Some(true), Some(false)) | (Some(false), Some(true)))
 }
