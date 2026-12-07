@@ -3050,7 +3050,7 @@ impl Parser {
                             self.at += 1usize;
                         }
                         len = len.replace(" :: ", "::");
-                        let parts = crate::generics::dimensions::factors(&len).ok_or_else(|| Diagnostic::new(length_span, "E_TYPE", "invalid dimension product"))?;
+                        let parts = crate::dimension_syntax::factors(&len).ok_or_else(|| Diagnostic::new(length_span, "E_TYPE", "invalid dimension product"))?;
                         if parts.len() == 1usize { len = parts[0].clone(); }
                         // Preserve the existing single-name projection for lookup and queries.
                         if !len.contains('*') && !len.contains('(') { len = len.replace(' ', ""); }
