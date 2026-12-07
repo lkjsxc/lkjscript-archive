@@ -5,8 +5,11 @@
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
 - Dynamic `disjoint_mut(i, j)` creates owner-bound mutable element loans for Vec, arrays and slices.
-  Affine `swap_remove`/`insert` use checked library operations; consuming fixed arrays remain separate.
+  Affine `swap_remove`/`insert` use checked library operations.
   [Qualification and boundaries](../tests/disjoint-loans/README.md)
+- Fixed arrays support consuming iteration and partial destructuring through checked constant slots.
+  Remaining owners drop on normal early exits; Copy behavior is preserved.
+  [Array ownership and qualification](../tests/affine-arrays/README.md)
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
   [Specifications](language.md#function-specifications)

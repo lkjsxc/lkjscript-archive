@@ -1,6 +1,6 @@
 
 === multi-index-mut ===
-$ target/lkjscript check tests/gap-census/minimal/multi-index-mut.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/multi-index-mut.lkj
 exit: 1
 stdout:
 stderr:
@@ -8,7 +8,7 @@ tests/gap-census/minimal/multi-index-mut.lkj:3:17: E_UNSUPPORTED method get_disj
 tests/gap-census/minimal/multi-index-mut.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === binary-heap ===
-$ target/lkjscript check tests/gap-census/minimal/binary-heap.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/binary-heap.lkj
 exit: 1
 stdout:
 stderr:
@@ -16,39 +16,39 @@ tests/gap-census/minimal/binary-heap.lkj:1:1: E_IMPORT unresolved or cyclic impo
 tests/gap-census/minimal/binary-heap.lkj:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted
 
 === arena-incarnation ===
-$ target/lkjscript check tests/gap-census/minimal/arena-incarnation.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/arena-incarnation.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/arena-incarnation.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/arena-incarnation.lkj
 exit: 0
 stdout:
 22
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/arena-incarnation.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/arena-incarnation.lkj --engine interpreter
 exit: 0
 stdout:
 22
 stderr:
 
 === sealed-owner ===
-$ target/lkjscript check tests/gap-census/minimal/sealed-owner.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/sealed-owner.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/sealed-owner.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/sealed-owner.lkj
 exit: 0
 stdout:
 42
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/sealed-owner.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/sealed-owner.lkj --engine interpreter
 exit: 0
 stdout:
 42
 stderr:
 
 === named-function ===
-$ target/lkjscript check tests/gap-census/minimal/named-function.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/named-function.lkj
 exit: 1
 stdout:
 stderr:
@@ -56,7 +56,7 @@ tests/gap-census/minimal/named-function.lkj:3:31: E_TYPE unknown value identity
 tests/gap-census/minimal/named-function.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === result-inference ===
-$ target/lkjscript check tests/gap-census/minimal/result-inference.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/result-inference.lkj
 exit: 1
 stdout:
 stderr:
@@ -64,23 +64,23 @@ library/prelude.lkj:139:8: E_TYPE generic arguments disagree
 tests/gap-census/minimal/result-inference.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === generic-seal ===
-$ target/lkjscript check tests/gap-census/minimal/generic-seal.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/generic-seal.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/generic-seal.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/generic-seal.lkj
 exit: 0
 stdout:
 42
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/generic-seal.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/generic-seal.lkj --engine interpreter
 exit: 0
 stdout:
 42
 stderr:
 
 === state-model ===
-$ target/lkjscript check tests/gap-census/minimal/state-model.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/state-model.lkj
 exit: 1
 stdout:
 stderr:
@@ -90,7 +90,7 @@ tests/gap-census/minimal/state-model.lkj:0:0: E_BLOCKED semantic phase: source e
 LKJSCRIPT_ITEMS {"schema":1,"checked":0,"blocked":2,"rejected":0,"items":[{"id":"tests/gap-census/minimal/state-model.lkj@3:1","path":"tests/gap-census/minimal/state-model.lkj","line":3,"column":1,"start":76,"end":128,"name":"debit","status":"blocked","cause":{"path":"tests/gap-census/minimal/state-model.lkj","line":2,"column":12,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"reason":"blocked name lookup debit; refused source may change its binding","dependencies":[]},{"id":"tests/gap-census/minimal/state-model.lkj@4:5","path":"tests/gap-census/minimal/state-model.lkj","line":4,"column":5,"start":133,"end":230,"name":"probe","status":"blocked","cause":{"path":"tests/gap-census/minimal/state-model.lkj","line":2,"column":12,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"reason":"blocked name lookup probe; refused source may change its binding","dependencies":[]}],"tombstones":[{"scope":0,"block":null,"kind":"item","path":"tests/gap-census/minimal/state-model.lkj","line":2,"column":1,"module":"","start":32,"end":75,"namespace":true,"coherence":true,"names":[],"cause":{"path":"tests/gap-census/minimal/state-model.lkj","line":2,"column":12,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"owner":{"kind":"module","scope":0}}]}
 
 === bit-or-operator ===
-$ target/lkjscript check tests/gap-census/minimal/bit-or-operator.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/bit-or-operator.lkj
 exit: 1
 stdout:
 stderr:
@@ -98,7 +98,7 @@ tests/gap-census/minimal/bit-or-operator.lkj:1:1: E_IMPORT unresolved or cyclic 
 tests/gap-census/minimal/bit-or-operator.lkj:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted
 
 === const-nominal ===
-$ target/lkjscript check tests/gap-census/minimal/const-nominal.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/const-nominal.lkj
 exit: 1
 stdout:
 stderr:
@@ -106,7 +106,7 @@ tests/gap-census/minimal/const-nominal.lkj:1:14: E_UNSUPPORTED const parameters 
 tests/gap-census/minimal/const-nominal.lkj:1:1: E_BLOCKED remaining semantic analysis: definition analysis failed; dependent IR construction and checking was not attempted
 
 === dyn-supertrait ===
-$ target/lkjscript check tests/gap-census/minimal/dyn-supertrait.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/dyn-supertrait.lkj
 exit: 1
 stdout:
 stderr:
@@ -114,7 +114,7 @@ tests/gap-census/minimal/dyn-supertrait.lkj:7:16: E_UNSUPPORTED dyn traits with 
 tests/gap-census/minimal/dyn-supertrait.lkj:1:1: E_BLOCKED remaining semantic analysis: definition analysis failed; dependent IR construction and checking was not attempted
 
 === rc ===
-$ target/lkjscript check tests/gap-census/minimal/rc.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/rc.lkj
 exit: 1
 stdout:
 stderr:
@@ -122,7 +122,7 @@ tests/gap-census/minimal/rc.lkj:1:1: E_IMPORT unresolved or cyclic import std::r
 tests/gap-census/minimal/rc.lkj:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted
 
 === unicode-trim ===
-$ target/lkjscript check tests/gap-census/minimal/unicode-trim.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/unicode-trim.lkj
 exit: 1
 stdout:
 stderr:
@@ -130,7 +130,7 @@ tests/gap-census/minimal/unicode-trim.lkj:2:5: E_UNSUPPORTED str.trim is unavail
 tests/gap-census/minimal/unicode-trim.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === async ===
-$ target/lkjscript check tests/gap-census/minimal/async.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/async.lkj
 exit: 1
 stdout:
 stderr:
@@ -140,7 +140,7 @@ tests/gap-census/minimal/async.lkj:0:0: E_BLOCKED semantic phase: source errors 
 LKJSCRIPT_ITEMS {"schema":1,"checked":0,"blocked":2,"rejected":0,"items":[{"id":"tests/gap-census/minimal/async.lkj@1:7","path":"tests/gap-census/minimal/async.lkj","line":1,"column":7,"start":6,"end":31,"name":"answer","status":"blocked","cause":{"path":"tests/gap-census/minimal/async.lkj","line":1,"column":1,"code":"E_UNSUPPORTED","message":"unsupported construct: async"},"reason":"the authored item overlaps a refused source region","dependencies":[]},{"id":"tests/gap-census/minimal/async.lkj@2:5","path":"tests/gap-census/minimal/async.lkj","line":2,"column":5,"start":36,"end":60,"name":"probe","status":"blocked","cause":{"path":"tests/gap-census/minimal/async.lkj","line":1,"column":1,"code":"E_UNSUPPORTED","message":"unsupported construct: async"},"reason":"blocked name lookup probe; refused source may change its binding","dependencies":[]}],"tombstones":[{"scope":0,"block":null,"kind":"item","path":"tests/gap-census/minimal/async.lkj","line":1,"column":1,"module":"","start":0,"end":31,"namespace":true,"coherence":false,"names":[],"cause":{"path":"tests/gap-census/minimal/async.lkj","line":1,"column":1,"code":"E_UNSUPPORTED","message":"unsupported construct: async"},"owner":{"kind":"module","scope":0}}]}
 
 === content-contract ===
-$ target/lkjscript check tests/gap-census/minimal/content-contract.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/content-contract.lkj
 exit: 1
 stdout:
 stderr:
@@ -150,7 +150,7 @@ tests/gap-census/minimal/content-contract.lkj:0:0: E_BLOCKED semantic phase: sou
 LKJSCRIPT_ITEMS {"schema":1,"checked":0,"blocked":2,"rejected":0,"items":[{"id":"tests/gap-census/minimal/content-contract.lkj@2:1","path":"tests/gap-census/minimal/content-contract.lkj","line":2,"column":1,"start":31,"end":77,"name":"one","status":"blocked","cause":{"path":"tests/gap-census/minimal/content-contract.lkj","line":1,"column":17,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"reason":"blocked name lookup one; refused source may change its binding","dependencies":[]},{"id":"tests/gap-census/minimal/content-contract.lkj@3:5","path":"tests/gap-census/minimal/content-contract.lkj","line":3,"column":5,"start":82,"end":114,"name":"probe","status":"blocked","cause":{"path":"tests/gap-census/minimal/content-contract.lkj","line":1,"column":17,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"reason":"blocked name lookup probe; refused source may change its binding","dependencies":[]}],"tombstones":[{"scope":0,"block":null,"kind":"item","path":"tests/gap-census/minimal/content-contract.lkj","line":1,"column":1,"module":"","start":0,"end":30,"namespace":true,"coherence":true,"names":[],"cause":{"path":"tests/gap-census/minimal/content-contract.lkj","line":1,"column":17,"code":"E_CONTRACT","message":"expression is outside the specification fragment; literals use decimal i64 or usize"},"owner":{"kind":"module","scope":0}}]}
 
 === relational-contract ===
-$ target/lkjscript check tests/gap-census/minimal/relational-contract.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/relational-contract.lkj
 exit: 1
 stdout:
 stderr:
@@ -158,7 +158,7 @@ tests/gap-census/minimal/relational-contract.lkj:3:1: E_CONTRACT unknown specifi
 tests/gap-census/minimal/relational-contract.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === dynamic-format-width ===
-$ target/lkjscript check tests/gap-census/minimal/dynamic-format-width.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/dynamic-format-width.lkj
 exit: 1
 stdout:
 stderr:
@@ -168,7 +168,7 @@ tests/gap-census/minimal/dynamic-format-width.lkj:0:0: E_BLOCKED semantic phase:
 LKJSCRIPT_ITEMS {"schema":1,"checked":0,"blocked":1,"rejected":0,"items":[{"id":"tests/gap-census/minimal/dynamic-format-width.lkj@1:5","path":"tests/gap-census/minimal/dynamic-format-width.lkj","line":1,"column":5,"start":4,"end":116,"name":"probe","status":"blocked","cause":{"path":"tests/gap-census/minimal/dynamic-format-width.lkj","line":3,"column":16,"code":"E_UNSUPPORTED","message":"format specification requires a source formatting contract not implemented yet"},"reason":"the authored item overlaps a refused source region","dependencies":[]}],"tombstones":[{"scope":0,"block":0,"kind":"statement","path":"tests/gap-census/minimal/dynamic-format-width.lkj","line":3,"column":5,"module":"","start":52,"end":107,"namespace":true,"coherence":true,"names":[],"cause":{"path":"tests/gap-census/minimal/dynamic-format-width.lkj","line":3,"column":16,"code":"E_UNSUPPORTED","message":"format specification requires a source formatting contract not implemented yet"},"owner":{"kind":"block","scope":0,"block":0}}]}
 
 === add-operator ===
-$ target/lkjscript check tests/gap-census/minimal/add-operator.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/add-operator.lkj
 exit: 1
 stdout:
 stderr:
@@ -176,23 +176,23 @@ tests/gap-census/minimal/add-operator.lkj:1:1: E_IMPORT unresolved or cyclic imp
 tests/gap-census/minimal/add-operator.lkj:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted
 
 === must-consume ===
-$ target/lkjscript check tests/gap-census/minimal/must-consume.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/must-consume.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/must-consume.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/must-consume.lkj
 exit: 0
 stdout:
 42
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/must-consume.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/must-consume.lkj --engine interpreter
 exit: 0
 stdout:
 42
 stderr:
 
 === sort-by-key ===
-$ target/lkjscript check tests/gap-census/minimal/sort-by-key.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/sort-by-key.lkj
 exit: 1
 stdout:
 stderr:
@@ -200,7 +200,7 @@ tests/gap-census/minimal/sort-by-key.lkj:3:5: E_UNSUPPORTED method sort_by_key o
 tests/gap-census/minimal/sort-by-key.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === const-expression ===
-$ target/lkjscript check tests/gap-census/minimal/const-expression.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/const-expression.lkj
 exit: 1
 stdout:
 stderr:
@@ -210,39 +210,71 @@ tests/gap-census/minimal/const-expression.lkj:0:0: E_BLOCKED semantic phase: sou
 LKJSCRIPT_ITEMS {"schema":1,"checked":0,"blocked":1,"rejected":0,"items":[{"id":"tests/gap-census/minimal/const-expression.lkj@2:5","path":"tests/gap-census/minimal/const-expression.lkj","line":2,"column":5,"start":75,"end":119,"name":"probe","status":"blocked","cause":{"path":"tests/gap-census/minimal/const-expression.lkj","line":1,"column":51,"code":"E_UNSUPPORTED","message":"unsupported construct: generic constant arithmetic in array lengths"},"reason":"complete context required: nominal, generic or callable type inputs","dependencies":[]}],"tombstones":[{"scope":0,"block":null,"kind":"item","path":"tests/gap-census/minimal/const-expression.lkj","line":1,"column":1,"module":"","start":0,"end":70,"namespace":true,"coherence":true,"names":["first"],"cause":{"path":"tests/gap-census/minimal/const-expression.lkj","line":1,"column":51,"code":"E_UNSUPPORTED","message":"unsupported construct: generic constant arithmetic in array lengths"},"owner":{"kind":"module","scope":0}}]}
 
 === owned-array-iterator ===
-$ target/lkjscript check tests/gap-census/minimal/owned-array-iterator.lkj
-exit: 1
+$ target/lkjscript-affine-final check tests/gap-census/minimal/owned-array-iterator.lkj
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/owned-array-iterator.lkj:4:5: E_TRAIT owned-array iteration requires an IntoIterator implementation; help: iterate by index, or use vec![elements] for owned literal elements (docs/language.md, Source library)
-tests/gap-census/minimal/owned-array-iterator.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript-affine-final run tests/gap-census/minimal/owned-array-iterator.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript-affine-final run tests/gap-census/minimal/owned-array-iterator.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === affine-array-destructure ===
-$ target/lkjscript check tests/gap-census/minimal/affine-array-destructure.lkj
-exit: 1
+$ target/lkjscript-affine-final check tests/gap-census/minimal/affine-array-destructure.lkj
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/affine-array-destructure.lkj:2:1: E_BORROW cannot move out of a borrow or indexed collection
-tests/gap-census/minimal/affine-array-destructure.lkj:1:1: E_BLOCKED remaining semantic analysis: each invalid IR body stops at its diagnostic; no artifact is produced
+$ target/lkjscript-affine-final run tests/gap-census/minimal/affine-array-destructure.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript-affine-final run tests/gap-census/minimal/affine-array-destructure.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === swap-remove ===
-$ target/lkjscript check tests/gap-census/minimal/swap-remove.lkj
-exit: 1
+$ target/lkjscript-affine-final check tests/gap-census/minimal/swap-remove.lkj
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/swap-remove.lkj:3:5: E_UNSUPPORTED method swap_remove on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/swap-remove.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript-affine-final run tests/gap-census/minimal/swap-remove.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript-affine-final run tests/gap-census/minimal/swap-remove.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === vec-insert ===
-$ target/lkjscript check tests/gap-census/minimal/vec-insert.lkj
-exit: 1
+$ target/lkjscript-affine-final check tests/gap-census/minimal/vec-insert.lkj
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/vec-insert.lkj:3:5: E_UNSUPPORTED method insert on Vec<i64> has 0 applicable implementations; help: use an implemented method or write an explicit loop
-tests/gap-census/minimal/vec-insert.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript-affine-final run tests/gap-census/minimal/vec-insert.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript-affine-final run tests/gap-census/minimal/vec-insert.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === borrowed-array-iterator ===
-$ target/lkjscript check tests/gap-census/minimal/borrowed-array-iterator.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/borrowed-array-iterator.lkj
 exit: 1
 stdout:
 stderr:
@@ -251,7 +283,7 @@ LKJSCRIPT_EDITS {"version":1,"path":"tests/gap-census/minimal/borrowed-array-ite
 tests/gap-census/minimal/borrowed-array-iterator.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === empty-array-context ===
-$ target/lkjscript check tests/gap-census/minimal/empty-array-context.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/empty-array-context.lkj
 exit: 1
 stdout:
 stderr:
@@ -260,7 +292,7 @@ LKJSCRIPT_EDITS {"version":1,"path":"tests/gap-census/minimal/empty-array-contex
 tests/gap-census/minimal/empty-array-context.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === generic-constructor-context ===
-$ target/lkjscript check tests/gap-census/minimal/generic-constructor-context.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/generic-constructor-context.lkj
 exit: 1
 stdout:
 stderr:
@@ -268,48 +300,48 @@ tests/gap-census/minimal/generic-constructor-context.lkj:7:13: E_TYPE unknown fu
 tests/gap-census/minimal/generic-constructor-context.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
 
 === guard-counterexample ===
-$ target/lkjscript check tests/gap-census/minimal/guard-counterexample.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/guard-counterexample.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/guard-counterexample.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/guard-counterexample.lkj
 exit: 1
 stdout:
 stderr:
 tests/gap-census/minimal/guard-counterexample.lkj:1: R0010 postcondition failed
-$ target/lkjscript run tests/gap-census/minimal/guard-counterexample.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/guard-counterexample.lkj --engine interpreter
 exit: 1
 stdout:
 stderr:
 tests/gap-census/minimal/guard-counterexample.lkj:1: R0010 postcondition failed
 
 === guard-smoke ===
-$ target/lkjscript check tests/gap-census/minimal/guard-smoke.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/guard-smoke.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/guard-smoke.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/guard-smoke.lkj
 exit: 0
 stdout:
 42
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/guard-smoke.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/guard-smoke.lkj --engine interpreter
 exit: 0
 stdout:
 42
 stderr:
 
 === result-inference-fixed ===
-$ target/lkjscript check tests/gap-census/minimal/result-inference-fixed.lkj
+$ target/lkjscript-affine-final check tests/gap-census/minimal/result-inference-fixed.lkj
 exit: 0
 stdout:
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/result-inference-fixed.lkj
+$ target/lkjscript-affine-final run tests/gap-census/minimal/result-inference-fixed.lkj
 exit: 0
 stdout:
 42
 stderr:
-$ target/lkjscript run tests/gap-census/minimal/result-inference-fixed.lkj --engine interpreter
+$ target/lkjscript-affine-final run tests/gap-census/minimal/result-inference-fixed.lkj --engine interpreter
 exit: 0
 stdout:
 42

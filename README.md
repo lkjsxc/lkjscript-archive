@@ -7,8 +7,10 @@ instead of by confinement, and capabilities for every effect.
 The lkjscript IR is the semantic boundary. An independent checker verifies types,
 ownership, initialization, loans and capability use before native emission.
 The Rust-shaped source language uses `.lkj` files and is one IR producer.
-Programs accepted by both lkjscript and Rust behave the same; support for every
-Rust form is not a goal. Modules use `child.lkj` or `child/mod.lkj`.
+Rust is an optional behavior witness for shared source forms; support for every
+Rust form is not a goal. Remaining array elements follow lkjscript's documented
+declaration-order destruction, which can differ from Rust's partial-array cleanup
+([measured cases](tests/affine-arrays/README.md#reproduction-and-independent-oracles)). Modules use `child.lkj` or `child/mod.lkj`.
 
 ## Bootstrap and use
 

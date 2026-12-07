@@ -263,6 +263,11 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 - Independently check ownership, loans, initialization, types and reachable authority in
  monomorphic structured IR. Keep source-language concepts above the IR boundary.
+- Fixed-array slot state belongs to checked literal paths. Cleanup/replacement through a
+ possible alias must not traverse a moved owner: require an exact ancestor or slot identity,
+ including dynamic-index writes (checker owner; affine_arrays/raw_dynamic_write_after_move).
+ Native partial cleanup and the interpreter's independent authority traversal must agree on
+ the slot projection before producers can emit it.
 - Keep encoding separate. Native execution assumes checked IR and sealed runtime only. Test
  imports to retain interpreter independence.
 - The current backend uses direct x86-64 selection. Materialize source locations on cold

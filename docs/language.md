@@ -493,6 +493,10 @@ zero still evaluates/destroys the seed.
 Partial moves can be reinitialized. Custom Drop excludes Copy/partial moves,
 runs before owned fields and executes on normal early return/break. Source cannot
 call Drop directly. Fields/elements destroy in declaration order; moved fields skip.
+For fixed arrays this is increasing index order among remaining initialized
+slots, including after branch joins and inside nested arrays. This is lkjscript's
+own rule; measured differences from Rust partial-array cleanup are recorded in
+the [array qualification](../tests/affine-arrays/README.md).
 Owned temporaries last through their statement; loop and `if` condition
 temporaries end before the body, branch or exit, including indexed locals and
 owned receivers. Traps bypass all cleanup.
@@ -548,7 +552,22 @@ linear time. Both support affine elements without Copy, Clone or Default.
 Removal requires index < len; insertion permits index == len. Invalid indices
 panic before changing the vector. These are ordinary checked library methods
 over pop/replace/push; they add no ownership escape or runtime primitive.
-Consuming iteration or destructuring of an affine fixed array remains unsupported.
+Fixed arrays also implement by-value `IntoIterator`. Affine elements move;
+Copy arrays retain ordinary copying. Fixed-array patterns such as
+`let [first, .., last] = items;` move distinct slots without consuming the
+unnamed elements. A named array retains its remaining owners until scope exit;
+a temporary remainder is destroyed at the end of its statement. Early break
+and return destroy every remaining iterator or array element exactly once.
+Ordinary dynamic indexing still cannot move an affine element.
+
+`Vec::from_array([T; N])` consumes a fixed array into a Vec without requiring
+Copy, Clone or Default. It is a producer expansion into checked constant-slot
+reads and ordinary Vec pushes. Array iteration uses this conversion and the
+existing owned iterator. Allocation uses the existing VecPush allocation/trap
+path; a terminal allocation trap does not unwind owners. Conversion and partial cleanup currently emit code
+proportional to the fixed length, and iteration uses heap storage; there is no
+fixed-storage iterator ABI in this slice. Partial arrays cannot cross a function
+boundary. [Slot rules and qualification](../tests/affine-arrays/README.md).
 
 Cases: [dynamic pairs](../tests/conformance/disjoint_loans/dynamic_pair.lkj),
 [affine cleanup](../tests/conformance/disjoint_loans/affine_normal.lkj),
