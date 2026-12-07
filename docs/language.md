@@ -558,8 +558,11 @@ defaults remain editable, and changing a macro's captured default invalidates
 its derived epoch. Struct/enum/alias parameter renames use exact declaration
 scope references and refuse capture. This is frontend substitution into the
 existing checked types and calls; the independent IR checker is unchanged.
+On structs and enums, type defaults may follow const usize parameters and refer
+to them: `struct DefaultArray<const N: usize, T = [u8; N]> { value: T }`.
+Authored and macro-generated declarations use the same substitution rules.
 Default syntax on functions, implementations, traits, or associated families,
-const/lifetime defaults, and named defaults combined with const/lifetime binders or
+const/lifetime defaults, and named defaults combined with lifetime binders or
 nonparameter where predicates remain explicit `E_UNSUPPORTED` boundaries.
 Dependent defaults that require deferred nested well-formedness and bounded or
 unsized alias defaults also retain located `E_UNSUPPORTED` boundaries.
