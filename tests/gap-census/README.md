@@ -5,6 +5,11 @@ Fresh `LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh` reached the stored-seed brid
 Compiler SHA-256: `1a67439b6de3215eac3701fde2319ea61959d8a0354abf5992a48c9ae0a0b1f3`.
 The compiler, runtime, seed, library and production gates are unchanged.
 
+Follow-up (named function items, slice 3a): the pinned observation tables now record
+10 and 24 desired and the named-function reduction as four-phase successes.
+All other rows retain the original measurements. The ranking and totals below
+are the historical baseline census, not a claim that these three refusals persist.
+
 ## Wrong results and crashes — separate from feature counts
 
 **No wrong scalar result, crash, timeout, native/interpreter disagreement or unexpected trap was observed among the 32 admitted current programs.** This is a finite functional census, not a correctness proof.

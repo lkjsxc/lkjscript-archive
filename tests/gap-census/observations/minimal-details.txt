@@ -49,11 +49,19 @@ stderr:
 
 === named-function ===
 $ target/lkjscript check tests/gap-census/minimal/named-function.lkj
-exit: 1
+exit: 0
 stdout:
 stderr:
-tests/gap-census/minimal/named-function.lkj:3:31: E_TYPE unknown value identity
-tests/gap-census/minimal/named-function.lkj:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked
+$ target/lkjscript run tests/gap-census/minimal/named-function.lkj
+exit: 0
+stdout:
+42
+stderr:
+$ target/lkjscript run tests/gap-census/minimal/named-function.lkj --engine interpreter
+exit: 0
+stdout:
+42
+stderr:
 
 === result-inference ===
 $ target/lkjscript check tests/gap-census/minimal/result-inference.lkj

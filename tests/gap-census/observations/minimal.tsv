@@ -3,7 +3,7 @@ multi-index-mut	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/e
 binary-heap	exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT	binary-heap
 arena-incarnation	ok/ok/wrong:f14b4987904b/wrong:f14b4987904b	arena-incarnation
 sealed-owner	ok/ok/ok/ok	sealed-owner
-named-function	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	named-function
+named-function	ok/ok/ok/ok	named-function
 result-inference	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	result-inference
 generic-seal	ok/ok/ok/ok	generic-seal
 state-model	exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT	state-model

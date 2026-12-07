@@ -44,7 +44,8 @@
 [Declared regions and closures](language.md#declared-regions-and-closures)
 Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
 client-owned law on a scalar import and nongeneric sealed owners.
-Named functions as callable values remain the next producer-only language work.
+Nongeneric named free functions are callable values through checked nominal environments.
+Generic function item applications and explicitly named/static input regions remain separate work.
 Revisit query/help growth, predicate syntax and large-body edits when an observed
 workload gives them priority.
 

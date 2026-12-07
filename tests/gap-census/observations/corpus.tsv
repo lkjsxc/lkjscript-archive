@@ -8,7 +8,7 @@ program	current	desired	current_LOC	desired_LOC	gap
 07-arena-graph	ok/ok/ok/ok	ok/ok/wrong:ee3aa64bb94a/wrong:ee3aa64bb94a	23	23	arena-incarnation
 08-typed-session	ok/ok/ok/ok	ok/ok/ok/ok	24	25	sealed-owner
 09-display	ok/ok/ok/ok	same	22	22	-
-10-iterator-pipeline	ok/ok/ok/ok	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	22	22	named-function
+10-iterator-pipeline	ok/ok/ok/ok	ok/ok/ok/ok	22	22	named-function
 11-error-propagation	ok/ok/ok/ok	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	23	23	result-inference
 12-ring-buffer	ok/ok/ok/ok	ok/ok/ok/ok	23	24	generic-seal
 13-ledger	ok/ok/ok/ok	exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT	23	22	state-model
@@ -22,7 +22,7 @@ program	current	desired	current_LOC	desired_LOC	gap
 21-queue-content-law	ok/ok/ok/ok	exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT	21	21	content-contract
 22-snapshot-law	ok/ok/ok/ok	exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT/exit:1:E_CONTRACT	21	21	relational-contract
 23-borrowed-fields	ok/ok/ok/ok	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	23	20	multi-index-mut
-24-callback-table	ok/ok/ok/ok	exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE/exit:1:E_TYPE	20	20	named-function
+24-callback-table	ok/ok/ok/ok	ok/ok/ok/ok	20	20	named-function
 25-format-table	ok/ok/ok/ok	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	28	20	dynamic-format-width
 26-generic-sealed-vault	ok/ok/ok/ok	ok/ok/ok/ok	21	22	generic-seal
 27-operator-generic	ok/ok/ok/ok	exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT	22	23	add-operator
