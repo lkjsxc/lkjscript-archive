@@ -1,54 +1,8 @@
+import IRStep
 import VectorPoint
 
 namespace Lkj.VectorPoint
 open MovingVec AllocatorRefinement PointFacts
-
-/-! The selected CFG is recognized separately. These are zero-based
-    instruction ordinals in that CFG; 48 denotes the terminal failure cut
-    outside the function, not a resumable instruction. The seed, guard and
-    backedge compress only their fully recognized straight-line blocks. -/
-def headPC : Nat := 10
-def pushPC : Nat := 22
-def successPC : Nat := 23
-def exitPC : Nat := 34
-def failurePC : Nat := 48
-
-def Start (pc : Nat) (s : Frame) : Prop :=
-  pc = headPC ∧ ∃ base, InitialPlacement base ∧ s = seed base
-
-def back (s : Frame) : Frame := {s with counter := s.counter+1}
-def trapped (s : Frame) (h : Heap) (d : Descriptor) : Frame := {s with heap := h,desc := d}
-
-/-- No premise is a point invariant. Host address placement is required
-    only for the full branch. The successful intrinsic and failure cut
-    have different targets; only normal continuation can reach the backedge. -/
-inductive Edge (runtime : List String) (text : NativeText) (host : Host) (ops : NativeOps) :
-    Nat → Frame → Nat → Frame → Prop
-  | guard (s : Frame) (test : s.counter < 6) :
-      Edge runtime text host ops headPC s pushPC (arm s)
-  | leave (s : Frame) (test : ¬ s.counter < 6) :
-      Edge runtime text host ops headPC s exitPC s
-  | push (s : Frame) (h : Heap) (d : Descriptor) (choice : Choice) (base : Nat)
-      (place : s.desc.length = s.desc.capacity → PlacementAt s choice base)
-      (run : boundNativePush runtime text host ops s.heap s.desc s.counter choice base =
-        some (.pushed h d)) :
-      Edge runtime text host ops pushPC s successPC (published s h d)
-  | fail (s : Frame) (h : Heap) (d : Descriptor) (choice : Choice) (base : Nat)
-      (place : s.desc.length = s.desc.capacity → PlacementAt s choice base)
-      (run : boundNativePush runtime text host ops s.heap s.desc s.counter choice base =
-        some (.trapped h d)) :
-      Edge runtime text host ops pushPC s failurePC (trapped s h d)
-  | again (s : Frame) :
-      Edge runtime text host ops successPC s headPC (back s)
-
-def Inv (pc : Nat) (s : Frame) : Prop :=
-  match pc with
-  | 10 => Live s s.counter ∧ Idle s
-  | 22 => Live s s.counter ∧ Armed s ∧ s.counter < 6
-  | 23 => Live s (s.counter+1) ∧ Idle s ∧ s.counter < 6
-  | 34 => Live s s.counter ∧ Idle s ∧ s.counter = 6
-  | 48 => Live s s.counter ∧ Armed s ∧ s.counter = 4
-  | _ => False
 
 def OutcomeLaw (s : Frame) : PushResult → Prop
   | .pushed h d =>
@@ -77,155 +31,244 @@ theorem push_outcome {runtime : List String} {text : NativeText}
   · obtain ⟨h,d,ran,liv,ptr⟩ := nonfull live test full decoded recognized nlaws choice base
     exact ⟨.pushed h d,ran,liv,fun hf => False.elim (full hf),fun _ => ptr⟩
 
-/-- The induction is over formal3's Reach, not a trace sampled from an
-    executable. Each case checks the entire incoming edge. -/
-theorem loop_invariant {runtime : List String} {text : NativeText}
+
+
+/-- The backing component is quiescent between effects. Live reference
+    holders and item temporaries are tracked by IRStep, not duplicated in
+    this frame. At a push the checked receiver and item arm this component. -/
+def HeapMatches (contents : Option (List Nat)) (f : Option Frame) : Prop :=
+  match contents with
+  | none => f = none
+  | some [] => f = none
+  | some (x::xs) => ∃ fr, f = some fr ∧ Live fr (x::xs).length ∧
+      fr.counter = (x::xs).length ∧ Idle fr ∧ x::xs = List.range (x::xs).length
+
+def advance (fr : Frame) (h : Heap) (d : Descriptor) : Frame :=
+  {published fr h d with counter := fr.counter+1}
+
+def AppendReady (s : IRStep.State) (i : Nat) : Prop :=
+  ∃ xs, s.contents = some xs ∧ xs = List.range xs.length ∧ i = xs.length ∧ xs.length < 6
+
+theorem append_ready {s : IRStep.State} {i : Nat}
+    (ok : IRStep.deltaSafe s (.append i) = true) : AppendReady s i := by
+  cases hs : s.contents with
+  | none => simp [IRStep.deltaSafe,hs] at ok
+  | some xs =>
+    simp [IRStep.deltaSafe,hs,beq_iff_eq] at ok
+    exact ⟨xs,hs,ok.1.1,ok.1.2,ok.2⟩
+
+/-- One physical effect per logical delta. In particular a failed push
+    cannot realize the append edge. The null allocation is the separately
+    validated seed schedule of formal6; terminal null failure and final
+    cleanup remain host/trap-order boundaries. -/
+inductive Effect (runtime : List String) (text : NativeText) (host : Host) (ops : NativeOps) :
+    IRStep.Delta → Option Frame → Option Frame → Prop where
+  | keep (fr) : Effect runtime text host ops .keep fr fr
+  | new : Effect runtime text host ops .new none none
+  | dispose (fr) : Effect runtime text host ops .dispose fr none
+  | seed (base : Nat) (place : InitialPlacement base)
+      (executed : finishPush ops (host.allocate emptyHeap base 1)
+        ⟨⟨base+16,0⟩,0,4⟩ 0 0 = some (.pushed (VectorPoint.seed base).heap (VectorPoint.seed base).desc)) :
+      Effect runtime text host ops (.append 0) none (some (VectorPoint.seed base))
+  | seedFailed (i : Nat) : Effect runtime text host ops (.failedPush i) none none
+  | append (fr : Frame) (i : Nat) (choice : Choice) (base : Nat) (h : Heap) (d : Descriptor)
+      (place : fr.desc.length = fr.desc.capacity → PlacementAt fr choice base)
+      (executed : boundNativePush runtime text host ops fr.heap fr.desc i choice base = some (.pushed h d)) :
+      Effect runtime text host ops (.append i) (some fr) (some (advance fr h d))
+  | failed (fr : Frame) (i : Nat) (choice : Choice) (base : Nat) (h : Heap) (d : Descriptor)
+      (place : fr.desc.length = fr.desc.capacity → PlacementAt fr choice base)
+      (executed : boundNativePush runtime text host ops fr.heap fr.desc i choice base = some (.trapped h d)) :
+      Effect runtime text host ops (.failedPush i) (some fr) (some {fr with heap := h, desc := d})
+
+private theorem heap_nonempty {xs : List Nat} {fr : Frame}
+    (m : HeapMatches (some xs) (some fr)) :
+    Live fr xs.length ∧ fr.counter = xs.length ∧ Idle fr ∧ xs = List.range xs.length := by
+  cases xs with
+  | nil => simp [HeapMatches] at m
+  | cons x xs =>
+    obtain ⟨f,eq,rest⟩ := m
+    cases eq
+    exact rest
+
+private theorem heap_empty {xs : List Nat}
+    (m : HeapMatches (some xs) none) : xs = [] := by
+  cases xs with
+  | nil => rfl
+  | cons x xs => simp [HeapMatches] at m
+
+private theorem heap_publish {xs : List Nat} {fr : Frame}
+    (positive : 0 < xs.length) (liv : Live fr xs.length)
+    (counter : fr.counter = xs.length) (idle : Idle fr) (pref : xs = List.range xs.length) :
+    HeapMatches (some xs) (some fr) := by
+  cases xs with
+  | nil => simp at positive
+  | cons x xs => exact ⟨fr,rfl,liv,counter,idle,pref⟩
+
+/-- Per-predecessor physical transfer. Its cases are effects of decoded
+    instructions; no PC, loop bound variable, or fixture shape occurs. -/
+theorem transfer {runtime text host ops}
     (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops) :
-    ∀ pc, Holds Start (Edge runtime text host ops) pc (Inv pc) := by
-  apply PointFacts.invariant
-  · intro p s entry
-    obtain ⟨hp,b,place,hs⟩ := entry
-    subst p; subst s
-    exact ⟨seed_live b place,rfl,rfl⟩
-  · intro p s q t _ old edge
-    cases edge with
-    | guard s test =>
-      exact ⟨arm_live old.1, ⟨rfl,rfl⟩,test⟩
-    | leave s test =>
-      have bound := old.1.bounded
-      exact ⟨old.1,old.2,by omega⟩
-    | push s h d choice base place ran =>
-      obtain ⟨out,exec,law⟩ :=
-        push_outcome decoded recognized hlaws nlaws old.1 old.2.1 old.2.2 choice base place
-      rw [ran] at exec
-      cases exec
-      exact ⟨law.1,⟨rfl,rfl⟩,old.2.2⟩
-    | fail s h d choice base place ran =>
-      obtain ⟨out,exec,law⟩ :=
-        push_outcome decoded recognized hlaws nlaws old.1 old.2.1 old.2.2 choice base place
-      rw [ran] at exec
-      cases exec
-      obtain ⟨rfl,rfl,n4⟩ := law
-      exact ⟨old.1,old.2.1,n4⟩
-    | again s =>
-      exact ⟨counter_live old.1,old.2.1⟩
+    (hlaws : HostLaws host) (nlaws : NativeLaws ops)
+    {s : IRStep.State} {t : IRStep.Transition} {fr next : Option Frame}
+    (m : HeapMatches s.contents fr) (ok : IRStep.deltaSafe s t.delta = true)
+    (eff : Effect runtime text host ops t.delta fr next) :
+    HeapMatches (t.apply s).contents next := by
+  cases t with
+  | mk kind target slots delta =>
+    cases eff with
+    | keep f => exact m
+    | new => rfl
+    | dispose f => rfl
+    | seed base place executed =>
+      obtain ⟨xs,hs,_,_,_⟩ := append_ready ok
+      rw [hs] at m
+      have empty := heap_empty m
+      subst xs
+      change HeapMatches (s.contents.map (· ++ [0])) (some (VectorPoint.seed base))
+      rw [hs]
+      exact ⟨_,rfl,seed_live base place,rfl,⟨rfl,rfl⟩,rfl⟩
+    | seedFailed i => exact m
+    | append f i choice base h d place executed =>
+      obtain ⟨xs,hs,_,index,small⟩ := append_ready ok
+      rw [hs] at m
+      obtain ⟨liv,counter,idle,pref⟩ := heap_nonempty m
+      have live : Live f f.counter := counter ▸ liv
+      have ci : i = f.counter := index.trans counter.symm
+      have bound : f.counter < 6 := counter ▸ small
+      let a := arm f f.origin 0
+      have la : Live a a.counter := arm_live live _ _
+      have aa : Armed a := ⟨rfl,rfl⟩
+      obtain ⟨out,ran,law⟩ := push_outcome decoded recognized hlaws nlaws la aa bound choice base place
+      have actual : boundNativePush runtime text host ops a.heap a.desc a.counter choice base = some (.pushed h d) := by
+        simpa [a,arm,ci] using executed
+      have eq : out = .pushed h d := Option.some.inj (ran.symm.trans actual)
+      subst out
+      have nextLive : Live (advance f h d) (f.counter+1) := counter_live law.1
+      change HeapMatches (s.contents.map (· ++ [i])) (some (advance f h d))
+      rw [hs]
+      apply heap_publish
+      · simp
+      · simpa [counter] using nextLive
+      · simp [advance,published,counter]
+      · exact ⟨rfl,rfl⟩
+      · rw [List.length_append]; simp only [List.length_singleton, List.range_succ]; rw [← pref,index]
+    | failed f i choice base h d place executed =>
+      have ok' : IRStep.deltaSafe s (.append i) = true := ok
+      obtain ⟨xs,hs,_,index,small⟩ := append_ready ok'
+      rw [hs] at m
+      obtain ⟨liv,counter,idle,pref⟩ := heap_nonempty m
+      have live : Live f f.counter := counter ▸ liv
+      have ci : i = f.counter := index.trans counter.symm
+      have bound : f.counter < 6 := counter ▸ small
+      let a := arm f f.origin 0
+      have la : Live a a.counter := arm_live live _ _
+      have aa : Armed a := ⟨rfl,rfl⟩
+      obtain ⟨out,ran,law⟩ := push_outcome decoded recognized hlaws nlaws la aa bound choice base place
+      have actual : boundNativePush runtime text host ops a.heap a.desc a.counter choice base = some (.trapped h d) := by
+        simpa [a,arm,ci] using executed
+      have eq : out = .trapped h d := Option.some.inj (ran.symm.trans actual)
+      subst out
+      have hh : h = f.heap := law.1
+      have dd : d = f.desc := law.2.1
+      subst h; subst d
+      simpa [IRStep.Transition.apply,hs] using m
 
-theorem at_push {runtime : List String} {text : NativeText}
+structure State where
+  logical : IRStep.State
+  backing : Option Frame
+
+def Start (p : IRStep.Program) (pc : Nat) (s : State) : Prop :=
+  IRStep.Start p pc s.logical ∧ s.backing = none
+
+def Edge (p : IRStep.Program) (runtime : List String) (text : NativeText)
+    (host : Host) (ops : NativeOps) (pc : Nat) (s : State) (q : Nat) (u : State) : Prop :=
+  ∃ t, IRStep.Step p pc s.logical t ∧ q = t.target ∧ u.logical = t.apply s.logical ∧
+    Effect runtime text host ops t.delta s.backing u.backing
+
+theorem project_reach {p runtime text host ops pc s}
+    (path : Reach (Start p) (Edge p runtime text host ops) pc s) :
+    Reach (IRStep.Start p) (IRStep.Edge p) pc s.logical := by
+  induction path with
+  | entry h => exact .entry h.1
+  | step _ e ih =>
+    obtain ⟨t,move,target,logical,_⟩ := e
+    exact .step ih ⟨t,move,target,logical⟩
+
+/-- Reach induction includes the first allocation, both arms of every
+    branch, all backedges and all trap cuts. No physical invariant is
+    supplied at an intermediate program point. -/
+theorem loop_invariant {p runtime text host ops pc s}
+    (ok : IRStep.verify p = true)
     (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s : Frame} (path : Reach Start (Edge runtime text host ops) pushPC s) :
-    Live s s.counter ∧ Armed s ∧ s.counter < 6 :=
-  loop_invariant decoded recognized hlaws nlaws pushPC s path
+    (hlaws : HostLaws host) (nlaws : NativeLaws ops)
+    (path : Reach (Start p) (Edge p runtime text host ops) pc s) :
+    HeapMatches s.logical.contents s.backing := by
+  induction path with
+  | @entry pc st h =>
+    have hs := h.1.2
+    have empty : st.logical.contents = none := by
+      cases hm : p.mode <;> simp [IRStep.entries,hm] at hs
+      · rcases hs with h | h <;> rw [h]
+      · rw [hs]
+    simp [empty,HeapMatches,h.2]
+  | step prev e ih =>
+    obtain ⟨t,move,target,logical,eff⟩ := e
+    rw [logical]
+    exact transfer decoded recognized hlaws nlaws ih
+      (IRStep.delta_reachable ok (project_reach prev) move) eff
 
-/-- The formal6 premises now follow at every incoming edge of the actual
-    push, not only the first visit. Full growth is one of those visits. -/
-theorem at_push_hypotheses {runtime : List String} {text : NativeText}
+/-- At a non-null push, derive the physical preconditions from the
+    decoded receiver/item and the invariant, rather than hard-coded locals. -/
+theorem at_push {s : State} {base receiver item : Nat} {fr : Frame}
+    (m : HeapMatches s.logical.contents s.backing)
+    (ready : IRStep.PushReady s.logical base receiver item)
+    (back : s.backing = some fr) :
+    Live (arm fr base receiver) fr.counter ∧ Armed (arm fr base receiver) ∧ fr.counter < 6 := by
+  obtain ⟨xs,hs,_,_,_,_,small,_⟩ := ready
+  rw [hs,back] at m
+  obtain ⟨liv,counter,_⟩ := heap_nonempty m
+  exact ⟨arm_live (counter ▸ liv) _ _,⟨rfl,rfl⟩,counter ▸ small⟩
+
+theorem index_at {s : State} {base ix : Nat} {fr : Frame}
+    (m : HeapMatches s.logical.contents s.backing)
+    (safe : IRStep.vectorIndex s.logical base ix = true)
+    (back : s.backing = some fr) :
+    ∃ i tag, IRStep.exactIndex s.logical ix = some (i,tag) ∧
+      IRStep.stampCurrent tag base fr.desc.length = true ∧
+      IndexCurrent (observation {fr with origin := base}) i {fr with origin := base} := by
+  obtain ⟨xs,i,tag,hs,hi,_,lt,current⟩ := IRStep.vector_index_sound safe
+  rw [hs,back] at m
+  obtain ⟨liv,_,_,_⟩ := heap_nonempty m
+  obtain ⟨a,b,dv,_,_⟩ := liv.backing
+  refine ⟨i,tag,hi,by simpa [liv.length] using current,⟨⟨rfl,?_⟩,?_⟩⟩
+  · change (fr.heap.resolve fr.desc.pointer).isSome = true
+    rw [resolve_of dv.header dv.pointer]; rfl
+  · simpa [observation,liv.length] using lt
+
+theorem reached_index {p runtime text host ops pc s fr base ix dst}
+    (ok : IRStep.verify p = true)
     (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s : Frame} (path : Reach Start (Edge runtime text host ops) pushPC s) :
-    ∃ a b, DescriptorValid s.heap s.desc a b ∧
-      b.cells = List.range s.counter ∧
-      WellFormed s.heap ∧ Valid ⟨s.heap.payload, ghost s⟩ ∧
-      Exclusive (ghost s) s.desc.pointer.epoch ∧ (ghost s).pending = [s.counter] := by
-  have h := at_push decoded recognized hlaws nlaws path
-  obtain ⟨a,b,dv,he,_,wf,gv,ex,pending⟩ := hypotheses h.1 h.2.1
-  exact ⟨a,b,dv,he,wf,gv,ex,pending⟩
+    (hlaws : HostLaws host) (nlaws : NativeLaws ops)
+    (path : Reach (Start p) (Edge p runtime text host ops) pc s)
+    (site : p.code[pc]? = some (.op (.readVec dst base ix)))
+    (back : s.backing = some fr) :
+    ∃ i tag, IRStep.exactIndex s.logical ix = some (i,tag) ∧
+      IRStep.stampCurrent tag base fr.desc.length = true ∧
+      IndexCurrent (observation {fr with origin := base}) i {fr with origin := base} := by
+  have safe := IRStep.safe_reachable ok (project_reach path)
+  exact index_at (loop_invariant ok decoded recognized hlaws nlaws path)
+    (by simpa [IRStep.safe,site] using safe) back
 
-theorem actual_full {runtime : List String} {text : NativeText}
-    (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s : Frame} (path : Reach Start (Edge runtime text host ops) pushPC s)
-    (full : s.desc.length = s.desc.capacity) (choice : Choice) (base : Nat)
-    (place : PlacementAt s choice base) :
-    ∃ out, boundNativePush runtime text host ops s.heap s.desc s.counter choice base = some out ∧
-      PushLaw s.heap s.desc (ghost s) s.counter [] choice out ∧
-      match out with
-      | .trapped t d => t = s.heap ∧ d = s.desc ∧ choice = .refuse
-      | .pushed t d => Live (published s t d) (s.counter+1) ∧
-          retired s (published s t d) ∧ choice ≠ .refuse := by
-  have h := at_push decoded recognized hlaws nlaws path
-  exact full_transition h.1 h.2.1 h.2.2 full decoded recognized hlaws nlaws choice base place
-
-/-- Actual full-push success ends *all* observations of the old epoch,
-    even if the old local or a numerical index remains the same. -/
-theorem success_retires {runtime : List String} {text : NativeText}
-    (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s t : Frame} (path : Reach Start (Edge runtime text host ops) pushPC s)
-    (edge : Edge runtime text host ops pushPC s successPC t)
-    (full : s.desc.length = s.desc.capacity) :
-    retired s t ∧ ∀ f, f.ptr.epoch = s.desc.pointer.epoch → ¬ Current f t := by
-  have h := at_push decoded recognized hlaws nlaws path
-  cases edge with
-  | push _ hh d choice base place ran =>
-    obtain ⟨out,ran',law⟩ :=
-      push_outcome decoded recognized hlaws nlaws h.1 h.2.1 h.2.2 choice base place
-    rw [ran] at ran'
-    cases ran'
-    exact ⟨law.2.1 full,fun f => retired_no_fact (law.2.1 full) f⟩
-
-/-- Terminal failure keeps the old descriptor/heap projection but never
-    supplies a successful continuation or initialized length + 1. -/
-theorem failure_no_edge {runtime : List String} {text : NativeText}
-    {host : Host} {ops : NativeOps} {s t : Frame} {q : Nat} :
-    ¬ Edge runtime text host ops failurePC s q t := by
-  intro e
-  cases e
-
-theorem failure_not_success {runtime : List String} {text : NativeText}
-    (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s : Frame} (path : Reach Start (Edge runtime text host ops) failurePC s) :
-    s.desc.length = 4 ∧ ¬ Live s (s.counter+1) := by
-  have h : Inv failurePC s := loop_invariant decoded recognized hlaws nlaws failurePC s path
-  have eq : s.desc.length = 4 := h.1.length.trans h.2.2
-  refine ⟨eq,?_⟩
-  intro wrong
-  have len := wrong.length
-  have n := h.2.2
-  omega
-
-theorem loan_blocks {s : Frame} (loan : Loan) (present : s.sharedLoan = some loan) :
-    ¬ Exclusive (ghost s) s.desc.pointer.epoch := by
-  intro h
-  simp [Exclusive,ghost,present] at h
-
-/-- At the success point, ownership is already transferred: the counter
-    increment is not required to make the new initialized prefix valid. -/
-theorem success_ownership {runtime : List String} {text : NativeText}
-    (decoded : decode runtime = some good) (recognized : nativeRecognized text = true)
-    {host : Host} {ops : NativeOps} (hlaws : HostLaws host) (nlaws : NativeLaws ops)
-    {s t : Frame} (path : Reach Start (Edge runtime text host ops) pushPC s)
-    (edge : Edge runtime text host ops pushPC s successPC t) :
-    Valid ⟨t.heap.payload,ghost t⟩ ∧ Exclusive (ghost t) t.desc.pointer.epoch ∧
-      (ghost t).cells = (ghost s).cells ++ [s.counter] ∧
-      (ghost t).inventory = (ghost s).inventory ∧
-      (ghost t).pending = [] ∧ (ghost t).dropped = (ghost s).dropped := by
-  have old := at_push decoded recognized hlaws nlaws path
-  have new : Inv successPC t :=
-    loop_invariant decoded recognized hlaws nlaws successPC t (.step path edge)
-  obtain ⟨a,b,dv,he,_⟩ := new.1.backing
-  have sameCounter : t.counter = s.counter := by cases edge; rfl
-  have cells : (ghost t).cells = (ghost s).cells ++ [s.counter] := by
-    simp [ghost,new.1.length,old.1.length,sameCounter,List.range_succ]
-  have inv : (ghost t).inventory = (ghost s).inventory := by
-    simp [Ghost.inventory,ghost,new.1.length,old.1.length,sameCounter,new.2.1.2,old.2.1.2,List.range_succ]
-  obtain ⟨_,_,_,_,_,_,valid,_,_⟩ := hypotheses old.1 old.2.1
-  refine ⟨⟨⟨new.1.heap.fresh,b,dv.backing,by simpa [ghost,new.1.length] using he,?_⟩,
-    by rw [inv]; exact valid.unique,?_⟩,⟨rfl,new.1.noShared⟩,cells,inv,?_,rfl⟩
-  · exact (new.1.heap.metadata _ _ _ dv.header dv.backing).2.2.2.2.2.2
-  · intro l hl
-    simp [ghost,new.1.noShared] at hl
-  · simp [ghost,new.2.1.2]
+theorem terminal {p runtime text host ops pc s q u}
+    (cut : p.code.length ≤ pc) : ¬ Edge p runtime text host ops pc s q u := by
+  rintro ⟨t,move,_,_,_⟩
+  exact IRStep.terminal cut move
 
 #print axioms push_outcome
-#print axioms success_ownership
+#print axioms transfer
 #print axioms loop_invariant
-#print axioms at_push_hypotheses
-#print axioms actual_full
-#print axioms success_retires
-#print axioms failure_no_edge
-#print axioms failure_not_success
-#print axioms loan_blocks
+#print axioms at_push
+#print axioms index_at
+#print axioms reached_index
+#print axioms terminal
 end Lkj.VectorPoint

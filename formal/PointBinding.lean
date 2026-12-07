@@ -1,10 +1,11 @@
 import PointRead
+import IRStep
 
-/-! Opt-in external binding: full selected text, numeric function and instruction,
-    and the descriptor/index operands observed by the proven loop. No source
-    location or production query is a proof identity. -/
+/-! Exact selected-image identity, now over the shared per-row relation.
+    The old formal3 BoundsFacts witness remains an independent historical
+    experiment; this binding no longer uses its compressed loop projection. -/
 namespace Lkj.PointBinding
-open Bounds PointFacts
+open PointFacts IRStep
 
 structure Site where
   function : Nat
@@ -17,54 +18,77 @@ structure Certificate where
   rows : List String
   site : Site
 
-/-- Projection is exactly one dereference followed by one index, as checked by
-    parseLoop's readOperands. Descriptor identity is the live slot, not a name
-    or an assumed allocation identity. -/
-def siteMatches (p : Loop) (site : Site) : Prop :=
-  p.access = site.pc ∧ p.slice = site.descriptor ∧ p.idx = site.index
-instance (p : Loop) (site : Site) : Decidable (siteMatches p site) := by
-  unfold siteMatches; infer_instance
+def siteMatches (p : Program) (site : Site) : Bool :=
+  p.mode == .point && !(bucket (visitTable p) site.pc).isEmpty &&
+  match p.code[site.pc]? with
+  | some (.op (.readSlice _ base ix)) => base == site.descriptor && ix == site.index
+  | _ => false
 
-/-- Compare the complete image, rather than trusting an unchecked digest.
-    The caller still has to quote the exact final checked file. -/
 def bind (cert : Certificate) (rows : List String) (site : Site) : Bool :=
   decide (cert.rows = rows ∧ cert.site = site) &&
-  match parseLoop rows site.function with
+  match decodeProgram rows site.function with
   | none => false
-  | some p => decide (siteMatches p site ∧ Cert p)
+  | some p => siteMatches p site && verify p
 
 theorem bound (cert : Certificate) (rows : List String) (site : Site)
     (h : bind cert rows site = true) :
     cert.rows = rows ∧ cert.site = site ∧
-    ∃ p, parseLoop rows site.function = some p ∧ siteMatches p site ∧ Cert p := by
+    ∃ p, decodeProgram rows site.function = some p ∧ siteMatches p site = true ∧ verify p = true := by
   unfold bind at h
   have both := Bool.and_eq_true_iff.mp h
   have equal : cert.rows = rows ∧ cert.site = site := of_decide_eq_true both.1
-  cases hp : parseLoop rows site.function with
+  cases hp : decodeProgram rows site.function with
   | none => simp [hp] at both
   | some p =>
-    have ok : siteMatches p site ∧ Cert p := of_decide_eq_true (by simpa [hp] using both.2)
-    exact ⟨equal.1, equal.2, p, rfl, ok.1, ok.2⟩
+    have ok : (siteMatches p site && verify p) = true := by simpa [hp] using both.2
+    exact ⟨equal.1,equal.2,p,rfl,(Bool.and_eq_true_iff.mp ok).1,(Bool.and_eq_true_iff.mp ok).2⟩
 
-/-- The result names the actual descriptor and index from the binding, even
-    on repeated visits. The exact same backing operation is still performed. -/
+/-- Acceptance includes a real visit to the selected read; it is not a
+    vacuous statement about an unreachable site. -/
+theorem bound_reached (cert : Certificate) (rows : List String) (site : Site)
+    (h : bind cert rows site = true) :
+    ∃ p s, decodeProgram rows site.function = some p ∧
+      Reach (Start p) (Edge p) site.pc s := by
+  obtain ⟨_,_,p,hp,m,_⟩ := bound cert rows site h
+  unfold siteMatches at m
+  have present := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp m).1).2
+  cases hb : bucket (visitTable p) site.pc with
+  | nil => simp [hb] at present
+  | cons s rest =>
+    have mem : s ∈ bucket (visitTable p) site.pc := by simp [hb]
+    exact ⟨p,s,hp,discovered_reachable mem⟩
+
+/-- A concrete descriptor retains its referent, permission and extent in
+    PointRead. Only the extent and index are abstracted to ranks at this
+    proof point. Both operations still resolve exactly the same backing. -/
 theorem bound_read (cert : Certificate) (rows : List String) (site : Site)
     (h : bind cert rows site = true) :
-    ∃ p, parseLoop rows site.function = some p ∧ siteMatches p site ∧
-      ∀ (s : Store PointRead.Address), Reach (SlotStart p) (SlotEdge p) site.pc s →
-        ∀ (a : PointRead.Address) (extent k : Word),
-          s site.descriptor = some (.slice a extent) → s site.index = some (.word k) →
-          ∀ heap now, PointRead.checkedRead heap now a extent k = PointRead.backingRead heap now a k := by
-  obtain ⟨_, _, p, hp, m, c⟩ := bound cert rows site h
-  have checked : checkAt rows site.function site.pc = true := by
-    simp [checkAt, hp, m.1, c]
-  obtain ⟨q,hq,_,agreement⟩ := PointRead.file_read_agreement rows site.function site.pc checked
-  have eq : p = q := Option.some.inj (hp.symm.trans hq)
-  subst q
-  refine ⟨p,hp,m,?_⟩
-  intro s visit a extent k d i heap now
-  exact agreement s visit a extent k (by simpa [m.2.1] using d) (by simpa [m.2.2] using i) heap now
+    ∃ p, decodeProgram rows site.function = some p ∧
+      ∀ (s : State), Reach (Start p) (Edge p) site.pc s →
+        ∀ (a : PointRead.Address) (extent k : Word) (cut : Nat) (r i : Rank),
+          s.get site.descriptor = some (.slice r) →
+          s.get site.index = some (.num (.rank i) .plain) →
+          r.represents cut extent.toNat → i.represents cut k.toNat →
+          ∀ heap now, PointRead.checkedRead heap now a extent k =
+            PointRead.backingRead heap now a k := by
+  obtain ⟨_,_,p,hp,m,ok⟩ := bound cert rows site h
+  refine ⟨p,hp,?_⟩
+  intro s visit a extent k cut r i desc ix hr hi heap now
+  have sf := safe_reachable ok visit
+  have access : ∃ d, p.code[site.pc]? = some (.op (.readSlice d site.descriptor site.index)) := by
+    unfold siteMatches at m
+    have code := (Bool.and_eq_true_iff.mp m).2
+    split at code <;> try contradiction
+    rename_i d base index row
+    have ids := Bool.and_eq_true_iff.mp code
+    have b : base = site.descriptor := of_decide_eq_true ids.1
+    have j : index = site.index := of_decide_eq_true ids.2
+    exact ⟨d,by simpa [b,j] using row⟩
+  obtain ⟨d,hd⟩ := access
+  have bound := slice_bound (by simpa [safe,hd] using sf) desc ix hr hi
+  exact if_pos bound
 
 #print axioms bound
+#print axioms bound_reached
 #print axioms bound_read
 end Lkj.PointBinding

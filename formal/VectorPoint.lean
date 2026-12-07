@@ -1,4 +1,4 @@
-import PointBinding
+import PointFacts
 import AllocatorNativeSource
 
 /-! Restricted point semantics for one admitted, non-Copy vector loop.
@@ -26,7 +26,6 @@ def capAt (n : Nat) : Nat := if n ≤ 4 then 4 else 8
     capacity equality is needed for the one growing visit (not assumed
     for arbitrary allocator requests). -/
 structure Live (s : Frame) (n : Nat) : Prop where
-  origin : s.origin = 1
   positive : 0 < n
   bounded : n ≤ 6
   length : s.desc.length = n
@@ -37,7 +36,7 @@ structure Live (s : Frame) (n : Nat) : Prop where
   noShared : s.sharedLoan = none
 
 def Idle (s : Frame) : Prop := s.receiver = none ∧ s.pending = none
-def Armed (s : Frame) : Prop := s.receiver = some 15 ∧ s.pending = some s.counter
+def Armed (s : Frame) : Prop := s.receiver.isSome = true ∧ s.pending = some s.counter
 
 def ghost (s : Frame) : Ghost :=
   ⟨some s.desc.pointer.epoch, List.range s.desc.length, s.pending.toList, [],
@@ -67,7 +66,7 @@ def emptyHeap : Heap := ⟨⟨0,[]⟩,[]⟩
 
 def seed (base : Nat) : Frame :=
   ⟨(allocEffect emptyHeap base 1).setPayload 0 ⟨32,[0]⟩,
-   ⟨⟨base+16,0⟩,1,4⟩,1,1,none,none,none⟩
+   ⟨⟨base+16,0⟩,1,4⟩,1,0,none,none,none⟩
 
 def InitialPlacement (base : Nat) : Prop :=
   0 < base ∧ base % 8 = 0 ∧ base + 16 + 32 ≤ maxWord
@@ -108,7 +107,7 @@ theorem seed_live (base : Nat) (place : InitialPlacement base) : Live (seed base
           Heap.header,findHeader,hq] at hc
       · simp [seed,allocEffect,emptyHeap,Heap.alloc,Heap.setPayload,Heap.setHeader,
           Heap.header,findHeader,hp] at ha
-  exact ⟨rfl,by decide,by decide,rfl,rfl,wf,
+  exact ⟨by decide,by decide,rfl,rfl,wf,
     ⟨a,b,⟨rfl,rfl,rfl,rfl,by change 1 ≤ 4; decide,by change 4 * 8 ≤ 32; decide⟩,rfl,fun _ => rfl⟩,rfl⟩
 
 /-- The separately modeled initial allocation invokes the same host allocate
@@ -124,16 +123,17 @@ theorem seed_effect {host : Host} {ops : NativeOps} (hlaws : HostLaws host)
     findHeader,Mem.alloc,Mem.get,Mem.put,findBlock,newHeader,classCapacity,stride,
     storeLength,Heap.setPayload]
 
-def arm (s : Frame) : Frame := {s with receiver := some 15, pending := some s.counter}
+def arm (s : Frame) (origin receiver : Nat) : Frame :=
+  {s with origin := origin, receiver := some receiver, pending := some s.counter}
 def published (s : Frame) (h : Heap) (d : Descriptor) : Frame :=
   {s with heap := h, desc := d, receiver := none, pending := none}
 
-theorem arm_live {s : Frame} {n : Nat} (h : Live s n) : Live (arm s) n := by
-  exact ⟨h.origin,h.positive,h.bounded,h.length,h.capacity,h.heap,h.backing,h.noShared⟩
+theorem arm_live {s : Frame} {n : Nat} (h : Live s n) (origin receiver : Nat) : Live (arm s origin receiver) n := by
+  exact ⟨h.positive,h.bounded,h.length,h.capacity,h.heap,h.backing,h.noShared⟩
 
 theorem counter_live {s : Frame} {n c : Nat} (h : Live s n) :
     Live {s with counter := c} n :=
-  ⟨h.origin,h.positive,h.bounded,h.length,h.capacity,h.heap,h.backing,h.noShared⟩
+  ⟨h.positive,h.bounded,h.length,h.capacity,h.heap,h.backing,h.noShared⟩
 
 theorem full_count {s : Frame} (h : Live s s.counter) (guard : s.counter < 6)
     (full : s.desc.length = s.desc.capacity) :
@@ -187,7 +187,7 @@ theorem nonfull {s : Frame} (h : Live s s.counter) (guard : s.counter < 6)
     · simp [d,storeLength]; omega
   have hwrite := writeEffect_eq dv.header dv.pointer dv.backing s.counter hroom
   rw [← hlen] at hwrite
-  refine ⟨t,d,?_,⟨h.origin,by omega,by omega,?_,?_,wf,
+  refine ⟨t,d,?_,⟨by omega,by omega,?_,?_,wf,
     ⟨a,b',dv',pref,?_⟩,h.noShared⟩,rfl⟩
   · rw [native_eq nlaws]
     simp [boundNativePush,recognized,sourcePush,decoded,nativePush,referenceNative,
@@ -332,7 +332,7 @@ theorem full_transition {s : Frame} (h : Live s s.counter) (armed : Armed s)
       · simp [t,d,Heap.setPayload]
       · simp [d,b'',he,n4]
     have liv : Live (published s t d) (s.counter+1) := by
-      refine ⟨h.origin,by omega,by omega,?_,?_,law.1,⟨a',b'',dv',?_,?_⟩,h.noShared⟩
+      refine ⟨by omega,by omega,?_,?_,law.1,⟨a',b'',dv',?_,?_⟩,h.noShared⟩
       · change 5 = s.counter+1; omega
       · change 8 = capAt (s.counter+1)
         simp [n4,capAt]

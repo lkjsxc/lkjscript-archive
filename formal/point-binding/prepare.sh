@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional experiment. All native work is in our detached D3 stack.
+# Proof-only replay on the unmodified detached D3 stack.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
@@ -10,7 +10,7 @@ lean=${LEAN:-lean}
 export LEAN_PATH="$out/lean"
 mkdir -p "$LEAN_PATH" "$out/cases"
 rm -f "$out/verified"
-for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead PointBinding; do
+for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$module.olean" "formal/$module.lean"
 done
 node formal/point-binding/audit.mjs "$stack" formal/BoundsFacts.lean "$out/DecoderAudit.lean"
@@ -92,16 +92,18 @@ for case in base matrix; do
     cat > "$out/$name.lean" <<PROOF
 import ${name}IR
 import PointBinding
-set_option maxRecDepth 32768
-set_option maxHeartbeats 4000000
+set_option maxRecDepth 65536
+set_option maxHeartbeats 30000000
 open Lkj.PointBinding
 namespace ${name}Proof
 def site : Site := $loc
 def cert : Certificate := ⟨$name.rows, site⟩
 theorem verified : bind cert $name.rows site = true := by decide
 def agreement := bound_read cert $name.rows site verified
+def reached := bound_reached cert $name.rows site verified
 #print axioms verified
 #print axioms agreement
+#print axioms reached
 example : bind cert $name.rows {site with function := site.function + 1} = false := by decide
 example : bind cert $name.rows {site with pc := site.pc + 1} = false := by decide
 example : bind cert $name.rows {site with descriptor := site.descriptor + 1} = false := by decide
@@ -126,26 +128,44 @@ for case in shadow descriptor branch overwrite backedge; do
     cat > "$out/$name.lean" <<PROOF
 import BaseProof
 import ${name}IR
-set_option maxRecDepth 32768
-set_option maxHeartbeats 4000000
+set_option maxRecDepth 65536
+set_option maxHeartbeats 30000000
 open Lkj.Bounds Lkj.PointBinding
 def site : Site := $loc
-example : (parseLoop $name.rows site.function).map Loop.access = some site.pc := by decide
 theorem stale : bind BaseProof.cert $name.rows site = false := by decide
 theorem own : bind ⟨$name.rows, site⟩ $name.rows site = false := by decide
 #print axioms stale
 #print axioms own
 PROOF
+    if [[ $case == descriptor ]]; then
+        cat >> "$out/$name.lean" <<PROOF
+theorem unsupportedView : Lkj.IRStep.decodeProgram $name.rows site.function = none := by decide
+#print axioms unsupportedView
+PROOF
+    else
+        cat >> "$out/$name.lean" <<PROOF
+def program : Lkj.IRStep.Program := (Lkj.IRStep.decodeProgram $name.rows site.function).getD ⟨.point,[],[]⟩
+theorem decoded : Lkj.IRStep.decodeProgram $name.rows site.function = some program := by decide
+theorem rejectedAtRead : Lkj.IRStep.unsafeAt program site.pc = true := by decide
+def reachedUnsafe := Lkj.IRStep.unsafe_witness rejectedAtRead
+#print axioms reachedUnsafe
+PROOF
+    fi
     prove "$name" "$out/$name.lean"
 done
 wrong=$(site_literal matrix.retarget.site)
 cat > "$out/Retarget.lean" <<PROOF
 import MatrixProof
 import MatrixOriginalIR
-set_option maxRecDepth 32768
-set_option maxHeartbeats 4000000
+set_option maxRecDepth 65536
+set_option maxHeartbeats 30000000
 open Lkj.Bounds Lkj.PointBinding
 def wrongSite : Site := $wrong
+def wrongProgram : Lkj.IRStep.Program := (Lkj.IRStep.decodeProgram Matrix.rows wrongSite.function).getD ⟨.point,[],[]⟩
+theorem decoded : Lkj.IRStep.decodeProgram Matrix.rows wrongSite.function = some wrongProgram := by decide
+theorem rejectedAtRead : Lkj.IRStep.unsafeAt wrongProgram wrongSite.pc = true := by decide
+def reachedUnsafe := Lkj.IRStep.unsafe_witness rejectedAtRead
+#print axioms reachedUnsafe
 example : bind MatrixProof.cert Matrix.rows wrongSite = false := by decide
 example : bind ⟨Matrix.rows, wrongSite⟩ Matrix.rows wrongSite = false := by decide
 -- The original pre-optimization file must not authorize a selected-site proof.
@@ -153,6 +173,5 @@ example : bind MatrixProof.cert MatrixOriginal.rows MatrixProof.site = false := 
 example : bind ⟨MatrixOriginal.rows, MatrixProof.site⟩ Matrix.rows MatrixProof.site = false := by decide
 PROOF
 prove Retarget "$out/Retarget.lean"
-# No permission file is exported until all positive and negative kernel checks
-# pass. Exact image bytes, not hashes, will be compiled into the experiment.
+# This marker records only proof replay, never authorization to omit a guard.
 printf 'verified\n' > "$out/verified"

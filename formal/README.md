@@ -106,8 +106,15 @@ compiler, ordinary guard enforcement, source lowering, general runtime loan
 semantics and native code generation have no new refinement proof. Nothing in
 the producer or either execution engine consumes these certificates.
 
-The separate [point-binding experiment](point-binding/README.md) checks
-decoder touches against the pinned D3 checker, binds a bounded-sum proof to
-the exact selected IR and live read site, and inspects one opt-in native
-omission. It is not part of the production gate or a general certificate
-format.
+The [shared actual-IR step experiment](ir-step/README.md) supersedes the
+specimen-specific point/vector binding correspondences. It independently
+decodes every selected row, verifies the entry and all reached predecessors
+with the same typed slot/borrow/move relation and formal3 Reach, and
+attaches formal6 physical effects to vector deltas. The original bounded
+slice read, moving vector loop and a third loan/drop/grow/refresh loop
+certify at their numeric sites. The stale edits, P7, conflicting loan,
+failure-as-success and unknown opcode controls refuse. A generic decoder
+and executable transfer audit check operand roles and edge effects.
+The former native omission experiment remains historical; no permission
+is exported from this replay. It is not a production gate, a production
+simulation, or a new certificate format.

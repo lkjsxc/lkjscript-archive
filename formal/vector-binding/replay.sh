@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 stack=$root/target/stack
 compiler=$stack/target/lkjscript
-out=$root/target/vector-binding
+out=$root/target/ir-step/vector-replay
 lean=${LEAN:-lean}
 export LKJSCRIPT_GATE_JOBS=4
 export LEAN_PATH=$out/lean
@@ -64,8 +64,10 @@ emit_runtime() {
     echo 'end VectorInputs'
 } > "$LEAN_PATH/VectorInputs.lean"
 
-for name in base stale; do
-    "$compiler" ir "formal/vector-binding/$name.lkj" --no-store -o "$out/$name.original.lkjir"
+for name in base stale refresh; do
+    source="formal/vector-binding/$name.lkj"
+    if [[ $name == refresh ]]; then source=formal/ir-step/loan-refresh.lkj; fi
+    "$compiler" ir "$source" --no-store -o "$out/$name.original.lkjir"
     "$compiler" build "$out/$name.original.lkjir" --entry probe --no-store --profile --profile-ir "$out/$name.selected.lkjir" -o "$out/$name.profile"
     "$compiler" check "$out/$name.selected.lkjir" --no-store
 done
@@ -73,6 +75,10 @@ for name in p7 refuse; do
     "$compiler" build "$out/base.original.lkjir" --entry probe --no-store --profile --profile-ir "$out/$name.selected.lkjir" --runtime-source "$out/$name-runtime.lkj" -o "$out/$name.profile"
     cmp "$out/base.selected.lkjir" "$out/$name.selected.lkjir"
 done
+# An admitted, benign instruction outside the subset must still be refused.
+sed 's/binary 19 "+" 18 17/binary 19 "wrapping_add" 18 17/' "$out/base.selected.lkjir" > "$out/outside.selected.lkjir"
+! cmp -s "$out/base.selected.lkjir" "$out/outside.selected.lkjir"
+"$compiler" check "$out/outside.selected.lkjir" --no-store
 # Raw IR twin of the rejected source, with live shared projected reference
 # held across the push and read afterwards. No admitted image is produced.
 awk '
@@ -99,6 +105,8 @@ run_case() {
     for e in native interpreter; do
         run_case base "$out/base.selected.lkjir" "$e" 0 45 --no-opt
         run_case stale "$out/stale.selected.lkjir" "$e" 0 45 --no-opt
+        run_case refresh "$out/refresh.selected.lkjir" "$e" 0 15 --no-opt
+        run_case outside "$out/outside.selected.lkjir" "$e" 0 45 --no-opt
         run_case p7 "$out/p7.selected.lkjir" "$e" 0 45 --no-opt --runtime-source "$out/p7-runtime.lkj"
         run_case loan-source formal/vector-binding/loan.lkj "$e" 1 ''
         grep -F 'E_BORROW' "$out/loan-source.$e.stderr"
@@ -117,7 +125,7 @@ run_case() {
 } | tee "$out/engines.log"
 
 {
-for m in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding; do
+for m in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding IRStepTrace VectorControls; do
     timed "$m" "$lean" -DwarningAsError=true -o "$LEAN_PATH/$m.olean" "formal/$m.lean"
 done
 quote() {
@@ -129,17 +137,149 @@ quote() {
 }
 quote BaseIR "$out/base.selected.lkjir"
 quote StaleIR "$out/stale.selected.lkjir"
+quote RefreshIR "$out/refresh.selected.lkjir"
 quote LoanIR "$out/loan.raw.lkjir"
+quote OutsideIR "$out/outside.selected.lkjir"
 timed VectorInputs "$lean" -DwarningAsError=true -o "$LEAN_PATH/VectorInputs.olean" "$LEAN_PATH/VectorInputs.lean"
-timed VectorControls "$lean" -DwarningAsError=true -o "$LEAN_PATH/VectorControls.olean" formal/VectorControls.lean
+
+# Read numeric operands independently from the selected text. The Lean
+# decoder and witness check them again; no site extractor establishes a fact.
+push_site() {
+    awk '$1=="fn" {f++;pc=0;active=($2=="\"probe\"");prev=""}
+      /^@/ {if(active && $2=="intrinsic" && $4=="\"vec_push\"") {
+        if(split(prev,b," ")!=5 || b[2]!="borrow" || b[3]!=$5 || b[4]!="mut") exit 2
+        site=sprintf("⟨%d,%d,%s,%s,%s⟩",f-1,pc,b[5],$5,$6)
+      } prev=$0;pc++} END{if(site=="")exit 1;print site}' "$1"
+}
+read_site() {
+    awk '$1=="fn" {f++;pc=0;active=($2=="\"probe\"");pushed=0}
+      /^@/ {if(active && $2=="intrinsic" && $4=="\"vec_push\"") pushed=1
+        if(active && pushed && $2=="read" && $4=="copy" && $6=="index" && $8=="field") {
+          print pc,$3,$5,$7;exit
+        } pc++}' "$1"
+}
+proof() {
+    local name=$1
+    timed "$name" "$lean" -DwarningAsError=true -o "$LEAN_PATH/$name.olean" "$LEAN_PATH/$name.lean"
+}
+for case in base refresh; do
+    name=${case^}
+    site=$(push_site "$out/$case.selected.lkjir")
+    read -r readpc dst desc ix < <(read_site "$out/$case.selected.lkjir")
+    readlen=6; readtag=".plain"; if [[ $case == refresh ]]; then readlen=5; readtag="(.seen $desc $readlen)"; fi
+    printf '%s push=%s read=%s/%s/%s/%s\n' "$case" "$site" "$readpc" "$dst" "$desc" "$ix"
+    cat > "$LEAN_PATH/${name}Proof.lean" <<PROOF
+import ${name}IR
+import VectorInputs
+import VectorControls
+set_option maxRecDepth 65536
+set_option maxHeartbeats 40000000
+namespace ${name}Proof
+open Lkj Lkj.VectorBinding Lkj.VectorBinding.Controls Lkj.VectorPoint Lkj.IRStepTrace Lkj.PointFacts
+open AllocatorRefinement VectorInputs
+def site : PushSite := $site
+def cert : Binding := ⟨${name}IR.rows,site,baseline,text⟩
+def p : IRStep.Program := model ${name}IR.rows site.function
+theorem decodedModel : IRStep.decodeProgram ${name}IR.rows site.function = some p := by decide
+theorem verified : bind cert ${name}IR.rows site baseline text = true := by decide
+theorem verifiedProgram : IRStep.verify p = true := program_verified verified decodedModel
+def exactPoint := bound_point cert ${name}IR.rows site baseline text verified referenceLaws referenceNativeLaws
+def full := bound_full cert ${name}IR.rows site baseline text verified referenceLaws referenceNativeLaws
+theorem growFound : (witness p baseline text (atLength site.pc 4)).isSome = true := by decide
+def growVisit := certified_visit verified decodedModel growFound
+theorem postFound : (witness p baseline text (atLength site.pc 5)).isSome = true := by decide
+def backedgeVisit := certified_visit verified decodedModel postFound
+theorem actualRead : p.code[$readpc]? = some (.op (.readVec $dst $desc $ix)) := by decide
+theorem readFound : (witness p baseline text (atIndex $readpc $readlen $ix 4 $readtag)).isSome = true := by decide
+def exactIndexVisit := indexed_witness readFound
+#print axioms exactIndexVisit
+theorem readCertified :
+    ∃ s fr, Reach (VectorPoint.Start p) (VectorPoint.Edge p baseline text referenceHost referenceNative) $readpc s ∧
+      s.backing = some fr ∧ ∃ i tag, IRStep.exactIndex s.logical $ix = some (i,tag) ∧
+      IRStep.stampCurrent tag $desc fr.desc.length = true ∧
+      IndexCurrent (observation {fr with origin := $desc}) i {fr with origin := $desc} := by
+  obtain ⟨s,fr,path,back,_,_,_⟩ := indexed_witness readFound
+  exact ⟨s,fr,path,back,reached_index verifiedProgram (by decide) (by decide)
+    referenceLaws referenceNativeLaws path actualRead back⟩
+#print axioms verified
+#print axioms exactPoint
+#print axioms full
+#print axioms growVisit
+#print axioms backedgeVisit
+#print axioms readCertified
+end ${name}Proof
+PROOF
+    # Both positive specimens instantiate the same generated proof.
+    # readCertified theorem instantiates the actual read-site proof.
+    proof "${name}Proof"
+done
+
+staleSite=$(push_site "$out/stale.selected.lkjir")
+loanSite=$(push_site "$out/loan.raw.lkjir")
+outsideSite=$(push_site "$out/outside.selected.lkjir")
+read -r staleRead _ _ _ < <(read_site "$out/stale.selected.lkjir")
+loanBorrow=$(awk '$1=="fn" {pc=0;active=($2=="\"probe\"")} /^@/{if(active && $2=="borrow" && $4=="mut" && prev~/borrow .* shared .* index/) {print pc;exit} prev=$0;pc++}' "$out/loan.raw.lkjir")
+test -n "$loanBorrow"
+printf 'stale push=%s bad read=%s; loan push=%s bad borrow=%s; outside push=%s\n' "$staleSite" "$staleRead" "$loanSite" "$loanBorrow" "$outsideSite"
+cat > "$LEAN_PATH/NegativeProof.lean" <<PROOF
+import BaseProof
+import StaleIR
+import LoanIR
+import OutsideIR
+import VectorControls
+set_option maxRecDepth 65536
+set_option maxHeartbeats 40000000
+namespace NegativeProof
+open Lkj Lkj.VectorBinding Lkj.VectorBinding.Controls Lkj.VectorPoint Lkj.IRStepTrace Lkj.PointFacts
+open AllocatorRefinement VectorInputs
+def staleSite : PushSite := $staleSite
+def loanSite : PushSite := $loanSite
+def outsideSite : PushSite := $outsideSite
+def staleP : IRStep.Program := model StaleIR.rows staleSite.function
+def loanP : IRStep.Program := model LoanIR.rows loanSite.function
+theorem staleDecoded : IRStep.decodeProgram StaleIR.rows staleSite.function = some staleP := by decide
+theorem loanDecoded : IRStep.decodeProgram LoanIR.rows loanSite.function = some loanP := by decide
+theorem staleRefused : bind ⟨StaleIR.rows,staleSite,baseline,text⟩ StaleIR.rows staleSite baseline text = false := by decide
+theorem loanRefused : bind ⟨LoanIR.rows,loanSite,baseline,text⟩ LoanIR.rows loanSite baseline text = false := by decide
+theorem outsideRefused : bind ⟨OutsideIR.rows,outsideSite,baseline,text⟩ OutsideIR.rows outsideSite baseline text = false := by decide
+theorem outsideDecode : IRStep.decodeProgram OutsideIR.rows outsideSite.function = none := by decide
+theorem staleFound : (witness staleP baseline text (badAt staleP $staleRead)).isSome = true := by decide
+def staleAtRead := bad_witness staleFound
+theorem loanFound : (witness loanP baseline text (stuckAt loanP $loanBorrow)).isSome = true := by decide
+def loanAtBorrow := stuck_witness loanFound
+theorem p7Refused : bind ⟨BaseIR.rows,BaseProof.site,p7Source,text⟩ BaseIR.rows BaseProof.site p7Source text = false := by decide
+theorem forcedRefused : bind ⟨BaseIR.rows,BaseProof.site,refusalSource,text⟩ BaseIR.rows BaseProof.site refusalSource text = false := by decide
+theorem p7Found : (witness BaseProof.p p7Source text (p7At p7Source text BaseProof.site.pc)).isSome = true := by decide
+def p7AtGrowth := p7_witness p7Found
+def failAtFull (v : Visit) := atLength BaseProof.site.pc 4 v
+theorem trapFound : (witness BaseProof.p baseline text (atLength (IRStep.trapPC BaseProof.p BaseProof.site.pc) 4) failAtFull).isSome = true := by decide
+def failureAtOwnSite := failure_witness trapFound
+-- Rewritten metadata may identify a different valid push only if a NEW
+-- certificate independently proves it; exact-image/site reuse is refused.
+example : bind BaseProof.cert BaseIR.rows {BaseProof.site with pc := 5} baseline text = false := by decide
+example : bind BaseProof.cert StaleIR.rows staleSite baseline text = false := by decide
+example : bind BaseProof.cert BaseIR.rows BaseProof.site p7Source text = false := by decide
+example : bind ⟨BaseIR.rows,{BaseProof.site with receiver := 4},baseline,text⟩ BaseIR.rows {BaseProof.site with receiver := 4} baseline text = false := by decide
+#print axioms staleRefused
+#print axioms loanRefused
+#print axioms outsideRefused
+#print axioms outsideDecode
+#print axioms staleAtRead
+#print axioms loanAtBorrow
+#print axioms p7Refused
+#print axioms forcedRefused
+#print axioms p7AtGrowth
+#print axioms failureAtOwnSite
+end NegativeProof
+PROOF
+proof NegativeProof
 } | tee "$out/lean.log"
-# Refuse accidental use of sorryAx, native_decide, Classical.choice, etc.
-awk '/depends on axioms:/ && /Lkj.Vector(Point|Binding)\./ {
+# No native_decide, sorryAx or classical choice anywhere in the audit.
+awk '/depends on axioms:/ {
     n++; sub(/^.*depends on axioms: \[/,""); sub(/\]$/,"");
     count=split($0,a,", ");
     for (i=1;i<=count;i++) if (a[i]!="propext" && a[i]!="Quot.sound") { print "Unexpected axiom: " a[i] > "/dev/stderr"; bad=1 }
 } END { if (n<10 || bad) exit 1 }' "$out/lean.log"
-wc -l -c formal/Vector*.lean
-wc -c "$LEAN_PATH"/Vector*.olean
+wc -l -c formal/IRStep*.lean formal/PointBinding.lean formal/Vector*.lean
 wc -c "$LEAN_PATH"/*.olean | tail -1
 echo 'verified' > "$out/verified"
