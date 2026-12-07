@@ -1,15 +1,11 @@
-# Status — 2026-12-07
+# Status — 2026-12-08
 
 ## Compiler
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
-  Generic, inherent and trait guards run on both engines and survive authenticated units.
-  [Specifications](language.md#function-specifications)
-- Track D proves literal `usize` return bounds, direct-call preconditions and
-  constant indices into immutable slices under checked length guards.
-  [Proof rules](ir.md#function-specifications)
+- Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas. Generic, inherent and trait guards run on both engines and survive authenticated units. [Specifications](language.md#function-specifications)
+- Track D proves literal `usize` return bounds, direct-call preconditions and constant indices into immutable slices under checked length guards. [Proof rules](ir.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
@@ -59,8 +55,7 @@ production control flow and T-destroying templates are outside that theorem.
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
-Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
-client-owned law on a scalar import and nongeneric sealed owners.
+This branch checks authored [finite transition laws](units.md#finite-transition-laws) at unit publication. The next model is the reader's short-read cursor law.
 Named functions as callable values remain the next producer-only language work.
 Revisit query/help growth, predicate syntax and large-body edits when an observed
 workload gives them priority.

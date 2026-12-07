@@ -31,13 +31,15 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 
 ## Interface-sufficient checking
 
-Use the edited body and its dependencies' checked interfaces for checking and
-invalidation. Interfaces bind type, ownership, returned views, destruction,
-authority, target, producer and linkage. Check authenticated units independently
-and keep the active frontier in memory. A declared authority ceiling is the stable
-unit contract after independently proving its body fits. Keep exact whole-program checking and
-graph packs available. Decide on checking-unit sizing and additional range facts
-from measurements. A checked-IR seed and a second target follow demonstrated need.
+Check edits against their dependencies' checked interfaces. Interfaces bind type,
+ownership, returned views, destruction, authority, target, producer and linkage.
+Check units independently, retaining the active frontier. Prove each body's
+authority fits its declared ceiling. Keep whole-program checking and graph packs.
+Measure unit sizing and range facts. Add an IR seed or second target on demand.
+
+For finite owners, replay selected operations from every related state using the
+client's source model and the provider's private relation. Clients can require
+write exclusion on failure.
 
 Keep source claims and checked instances labelled. Queries are bounded, edits are
 checked transactions and meaning comparisons use checked identities. Publish
