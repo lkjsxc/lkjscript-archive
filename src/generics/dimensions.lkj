@@ -52,6 +52,8 @@ pub(crate) fn parameter(text: &str) -> Option<String> {
 }
 
 pub(super) fn term(text: &str, env: &BTreeMap<String, usize>, terms: &mut Vec<Term>) -> usize {
+    if let Some(value) = const_arguments::literal(text) { return push(terms, Term::Constant(value)); }
+    if let Some(value) = env.get(&text.to_string()) { return *value; }
     let Some(parts) = factors(text) else { return push(terms, Term::Unknown); };
     let mut pending = Vec::new();
     for part in parts {
@@ -75,7 +77,10 @@ pub(super) fn term(text: &str, env: &BTreeMap<String, usize>, terms: &mut Vec<Te
                 let count = variables.get(&variable).copied().unwrap_or(0usize);
                 variables.insert(variable, count + 1usize);
             }
-            Term::Named(name, children) if name == "$const-product" => pending.extend_from_slice(&children),
+            Term::Named(name, children) => {
+                if name != "$const-product" { return push(terms, Term::Unknown); }
+                pending.extend_from_slice(&children);
+            }
             _ => return push(terms, Term::Unknown),
         }
     }
