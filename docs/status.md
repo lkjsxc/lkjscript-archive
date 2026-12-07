@@ -1,18 +1,15 @@
-# Status — 2026-12-07
+# Status — 2026-12-08
 
 ## Compiler
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
-  Generic, inherent and trait guards run on both engines and survive authenticated units.
-  [Specifications](language.md#function-specifications)
+  Generic, inherent and trait guards run on both engines and survive authenticated units. [Specifications](language.md#function-specifications)
 - Track D proves literal `usize` return bounds, direct-call preconditions and
-  constant indices into immutable slices under checked length guards.
-  [Proof rules](ir.md#function-specifications)
+  constant indices into immutable slices under checked length guards. [Proof rules](ir.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
-  cleanup. Unit ceilings preserve callers after in-ceiling host edits.
-  [Authority ceilings](language.md#declared-authority-ceilings)
+  cleanup. Unit ceilings preserve callers after in-ceiling host edits. [Authority ceilings](language.md#declared-authority-ceilings)
 - World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
@@ -25,26 +22,24 @@
   renames replay one body. Shifted expression/pattern/block parse suffixes
   relocate; other bases stay exact. Shifted frontend topology still misses.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- `contracts-unchanged` guards checked edits. Moved guards pass and changed or deleted graphs refuse atomically.
-  [Checked editing](structure.md#inspecting-function-specifications)
+- `contracts-unchanged` guards checked edits. Moved guards pass and changed or deleted graphs refuse atomically. [Checked editing](structure.md#inspecting-function-specifications)
 - Stranger had 51 submissions across 49 inputs. Luna repeated commands in 5/20
   cases, all passing. The reverted change-surface query resolved 0/4 blockers;
   checker passes fell from 5/14 to 3/14.
   [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census.
   [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots)
-- Isolated copied harnesses derive their module closure; explicit roots refuse missing
-  compiler dependencies in the fast landing preflight.
+- Isolated copied harnesses derive their module closure. Explicit roots refuse missing compiler dependencies in the fast landing preflight.
 - Native gate, real-program host tools and advisory Rust witness passed on
   main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47630258842/attempts/1)
+- Nongeneric named free functions are callable values through checked nominal environments. [Callable values](language.md#declared-regions-and-closures)
 
 ## Next
 
-`Fn` and `FnMut` lending bounds use checked argument origins on both engines.
-[Declared regions and closures](language.md#declared-regions-and-closures)
+`Fn` and `FnMut` lending bounds use checked argument origins on both engines. [Declared regions and closures](language.md#declared-regions-and-closures)
 Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
 client-owned law on a scalar import and nongeneric sealed owners.
-Named functions as callable values remain the next producer-only language work.
+Generic function item applications and explicitly named/static input regions remain separate work.
 Revisit query/help growth, predicate syntax and large-body edits when an observed
 workload gives them priority.
 
