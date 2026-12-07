@@ -1014,7 +1014,7 @@ them. Rigid verification types/functions never reach execution.
 | Equality derive | Compare tags and short-circuit active fields in declaration order, including tuples/arrays/nested Vec/boxed recursion. Eq has no method. | Fields need the proper selected evidence. |
 | Ordering derive | Nominal fields and enum declaration order; arrays/slices/Vec lexicographic. A decisive unordered float stops comparison and makes all four relations false. str/String compare UTF-8 bytes. | Ordering does not use custom PartialEq as an equality oracle. |
 | Default derive | Ordinary generated implementation using field defaults under declared bounds. | Unsupported field evidence rejects. |
-| Hash derive | Ordinary generated struct/enum implementation with qualified field calls in declaration order and conditional generic Hash bounds; enum tags precede fields when multiple variants exist. | Every field must implement the canonical Hash trait even when the generated method is unused. Existing heap-view and const-generic-nominal boundaries remain. |
+| Hash derive | Ordinary generated struct/enum implementation with qualified field calls in declaration order and conditional generic Hash bounds; enum tags precede fields when multiple variants exist. | Every field must implement the canonical Hash trait even when the generated method is unused. Existing heap-view field boundaries remain; const-nominal structs and enums are supported. |
 | Explicit Copy/Ord/PartialOrd/Data/Send/Sync | Not implemented as source impls. | Use supported derives/structural predicates, or ordinary methods. |
 
 Default nominal/tuple/scalar clone_from uses clone, replacement and old-owner cleanup; default ne negates eq and scalar eq/ne execute.

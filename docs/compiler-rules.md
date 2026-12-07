@@ -59,8 +59,8 @@ records project decisions.
 - Const dimensions retain parameter kind and exact nominal arguments independently
  of layout. Normalize products consistently in inference, specialization and
  signature comparison; never infer factors from a product or let zero hide
- overflow. Refuse unsupported product selection patterns before coherence can
- miss an overlap. Owner: compiler producer. [Controls](../tests/conformance/const_nominal/README.md).
+ overflow. Refuse unsupported product selection after alias/default expansion,
+ before coherence can miss an overlap. Owner: compiler producer. [Controls](../tests/conformance/const_nominal/README.md).
 
 ## Derives
 
