@@ -57,7 +57,10 @@ records project decisions.
  Inherited associated normalization must prove the selected implementation's prerequisites.
 - Compiler producer: preserve canonical operator identity and the definition-site call
  recipe, including reference `Self` and independently selected assignment traits. Keep
- primitive forwarding distinct from source receiver borrowing.
+ primitive forwarding distinct from source receiver borrowing. Reserve primitive
+ domains by resolved declaration identity, not only duplicate library impls. For
+ Self-RHS primitive inference, connect both operands/result when either input is
+ known; do not default a literal chain across a still-unresolved method result.
 - Keep holder liveness conservative. Name the lexical-scope rewrite on refusal.
 
 ## Derives

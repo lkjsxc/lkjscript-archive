@@ -165,7 +165,12 @@ from erased reference types. A shared reference can be `Self`, as in
 value or a checked view. Returned views use ordinary call-origin checking.
 `Add` never supplies `AddAssign`; each operation needs its own implementation.
 Primitive shared-reference forwarding and primitive shift-count widths retain
-their scalar semantics. Public trait implementations have no independent
+their scalar semantics. Source coherence reserves all-primitive operator domains
+for the library, including primitive aliases, one shared-reference layer and
+generic implementations that could overlap them. Unsupported primitive/operator
+pairs cannot gain new meanings through user implementations. An explicit nominal
+RHS such as `Shl<Count> for u64` remains an ordinary source extension. Public trait
+implementations have no independent
 private visibility; a private same-spelled provider trait does not implement
 the standard operator. Existing coherence rejects overlapping implementations.
 Operator traits assert no algebraic laws; see the [future client-law design](operator-laws.md).
