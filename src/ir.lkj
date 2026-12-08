@@ -1024,6 +1024,13 @@ pub struct PackageInstance {
     pub types: Vec<usize>,
 }
 
+/// Local type slots selected by checked template substitution for one call frame.
+#[derive(Clone)]
+pub struct PackageFrame {
+    pub representation: usize,
+    pub options: Vec<usize>,
+}
+
 /// The source library's two-variant Option envelope. Spelling identifies the
 /// auxiliary family, while the variant rows describe its IR representation.
 pub(crate) fn package_option(value: &Type) -> Option<usize> {

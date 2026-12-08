@@ -24,6 +24,7 @@ local "at" 4 let
 local "byte" 5 let
 @54:1 read 1 copy 0 field 1
 @55:1 read 2 copy 0 field 0 deref index 1
+@56:1 drop 1
 @56:1 drop 0
 @57:1 return 2
 endfn

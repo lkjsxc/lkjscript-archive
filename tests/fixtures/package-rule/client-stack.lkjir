@@ -42,6 +42,7 @@ local "$" 12 let
 @25:1 int 1 0
 @26:1 borrow 2 shared 0 deref index 1
 @27:1 variant 3 1 2
+@28:1 drop 1
 @28:1 drop 0
 @29:1 return 3
 endfn
@@ -56,10 +57,12 @@ local "some" 12 let
 local "is_some" 1 let
 local "view" 11 let
 local "answer" 3 let
+local "count" 4 let
 @30:1 int 0 42
 @31:1 intrinsic 1 "vec_new"
 @32:1 borrow 2 mut 1
 @33:1 intrinsic 3 "vec_push" 2 0
+@34:1 int 10 0
 @34:1 call 4 0 1
 @35:1 borrow 5 shared 4
 @36:1 call 6 1 5
@@ -70,6 +73,8 @@ local "answer" 3 let
 @41:1 drop 8
 @42:1 drop 6
 @43:1 drop 4
+@43:1 drop 3
+@43:1 drop-if 10
 @44:1 return 9
 @45:1 end
 @46:1 trap "expected last element"

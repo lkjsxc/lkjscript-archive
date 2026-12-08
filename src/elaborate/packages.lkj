@@ -18,8 +18,7 @@ fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
         _ => return None,
     };
     if let Some(child) = child { collect(program, child, types, mapping, depth - 1usize)?; }
-    let mut row = crate::check::units::mapped_type(value, mapping).ok()?;
-    row.name = crate::semantic::ir_identity_type_name(program, ty);
+    let row = crate::check::units::mapped_type(value, mapping).ok()?;
     let target = types.len();
     types.push(row);
     mapping[ty] = Some(target);

@@ -16,12 +16,12 @@
 - World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
-- The [checked package rule](../formal/package-rule.md) admits sealed `Vault<T>`
-  make/take operations at opaque owned T and checks every concrete specialization.
-  Client Copy/Drop and facade brands have focused executable controls; private
-  package-body edits preserve consumer semantic admission while native keys retain
-  changed code. Package-frame isolation is exercised by the raw linked-unit
-  interpreter harness; source interpreter comparisons use the whole-program route.
+- The [checked package rule](../formal/package-rule.md) admits `Vault<T>`
+  transfers and `Stack<T>::peek(&self) -> Option<&T>` at opaque owned T.
+  A lifetime-only sealed `Reader<'a>` uses the ordinary unit seal. Both
+  fixtures return 42 on native and interpreter, and adding a private scalar
+  field preserves zero checked consumer bodies. Linked interpreter controls
+  check family access and selected Option envelopes per operation frame.
   Lean proves full declared-brand access and normal single-payload transfer for
   decoded straight-line make/take at i64, affine Item and client-Drop Item. It does
   not authenticate those brands, execute destructors/effects, cover production
@@ -52,8 +52,8 @@
 
 ## Next
 
-Extend checked packages with an explicit constrained callee/witness contract before
-library-scale families, then measure definition-only replay and unspecialized bodies.
+Measure private helper-body edits across consumers before extending the checked
+leaf-callee rule to trait witnesses or library-scale families.
 The current proof covers normal-return decoded straight-line package controls;
 production control flow and T-destroying templates are outside that theorem.
 

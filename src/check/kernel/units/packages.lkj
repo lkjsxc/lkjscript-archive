@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone)]
 pub(super) struct Instance {
     pub owner: String, pub family: String, pub operation: String,
-    pub argument: usize, pub representation: usize, pub contract: String,
+    pub argument: usize, pub frame: ir::PackageFrame, pub contract: String,
 }
 fn problem(message: &str) -> Diagnostic { super::super::error(1, "E_PACKAGE", message) }
 fn scalar(kind: &ir::TypeKind) -> bool {
@@ -18,10 +18,28 @@ fn scalar_type(t: &ir::PackageTemplate, ty: usize) -> bool {
     ty != t.parameter && ty != t.representation && scalar(&t.program.types[ty].kind)
 }
 
-fn parameter_field(t: &ir::PackageTemplate, ty: usize) -> bool {
-    ty == t.parameter || matches!(t.program.types[ty].kind,
-        ir::TypeKind::Vec { inner } if inner == t.parameter)
-        || ir::package_option(&t.program.types[ty]) == Some(t.parameter)
+fn parameter_field(types: &[ir::Type], ty: usize, argument: usize) -> bool {
+    ty == argument || matches!(types[ty].kind, ir::TypeKind::Vec { inner } if inner == argument)
+        || ir::package_option(&types[ty]) == Some(argument)
+}
+
+// On a concrete scalar application several fields can have the argument's
+// type. One must be eligible as storage and all remaining fields must be scalar.
+pub(super) fn family_shape(types: &[ir::Type], family: &ir::Type, argument: usize) -> bool {
+    let ir::TypeKind::Struct { sealed: true, fields, copy: false, must_consume: false } = &family.kind else {
+        return false;
+    };
+    let mut storage = false;
+    let mut non_scalar = 0usize;
+    for field in fields {
+        let eligible = parameter_field(types, field.ty, argument);
+        if eligible { storage = true; }
+        if !scalar(&types[field.ty].kind) {
+            if !eligible { return false; }
+            non_scalar += 1usize;
+        }
+    }
+    storage && non_scalar <= 1usize
 }
 
 fn auxiliary(t: &ir::PackageTemplate, ty: usize, depth: usize) -> bool {
@@ -52,11 +70,7 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
         return Err(problem("parameter must be a fresh opaque affine placeholder"));
     }
     let family = p.types.get(t.representation).ok_or_else(|| problem("family out of range"))?;
-    let ir::TypeKind::Struct { sealed: true, fields, copy: false, must_consume: false } = &family.kind else {
-        return Err(problem("family must be sealed and affine"));
-    };
-    if fields.iter().filter(|field| parameter_field(t, field.ty)).count() != 1usize
-        || fields.iter().any(|field| !parameter_field(t, field.ty) && !scalar_type(t, field.ty)) {
+    if !family_shape(&p.types, family, t.parameter) {
         return Err(problem("family requires one owned parameter field and scalar auxiliary fields"));
     }
     for i in 0usize..p.types.len() {
@@ -71,16 +85,16 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
         }
         for row in &f.body {
             match &row.op {
-            ir::Op::Int { .. } | ir::Op::Float { .. } | ir::Op::Unit { .. }
-            | ir::Op::Read { .. } | ir::Op::Assign { .. } | ir::Op::Struct { .. }
-            | ir::Op::Borrow { .. } | ir::Op::SliceBorrow { .. } | ir::Op::ViewRange { .. }
-            | ir::Op::Variant { .. } | ir::Op::Discriminant { .. } | ir::Op::TagTest { .. }
-            | ir::Op::Unary { .. } | ir::Op::Binary { .. } | ir::Op::If { .. }
-            | ir::Op::Else | ir::Op::End | ir::Op::Loop | ir::Op::Break | ir::Op::Continue
-            | ir::Op::BreakTo { .. } | ir::Op::ContinueTo { .. } | ir::Op::Drop { .. }
-            | ir::Op::DropIf { .. } | ir::Op::Return { .. } | ir::Op::Trap { .. } => {}
-            ir::Op::Intrinsic { name: ir::IntrinsicOp::VecLen | ir::IntrinsicOp::VecNew
-                | ir::IntrinsicOp::VecPush | ir::IntrinsicOp::VecPop, .. } => {}
+                ir::Op::Int { .. } | ir::Op::Float { .. } | ir::Op::Unit { .. }
+                | ir::Op::Read { .. } | ir::Op::Assign { .. } | ir::Op::Struct { .. }
+                | ir::Op::Borrow { .. } | ir::Op::SliceBorrow { .. } | ir::Op::ViewRange { .. }
+                | ir::Op::Variant { .. } | ir::Op::Discriminant { .. } | ir::Op::TagTest { .. }
+                | ir::Op::Unary { .. } | ir::Op::Binary { .. } | ir::Op::If { .. }
+                | ir::Op::Else | ir::Op::End | ir::Op::Loop | ir::Op::Break | ir::Op::Continue
+                | ir::Op::BreakTo { .. } | ir::Op::ContinueTo { .. } | ir::Op::Drop { .. }
+                | ir::Op::DropIf { .. } | ir::Op::Return { .. } | ir::Op::Trap { .. } => {}
+                ir::Op::Intrinsic { name: ir::IntrinsicOp::VecLen | ir::IntrinsicOp::VecNew
+                    | ir::IntrinsicOp::VecPush | ir::IntrinsicOp::VecPop, .. } => {}
                 ir::Op::Call { function: 1usize, .. } if index == 0usize && p.functions.len() == 2usize => {
                     called_helper = true;
                 }
@@ -304,9 +318,19 @@ pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Pac
             }
         }
         bindings.seals[r.representation] = Some(seal);
+        let mut options = Vec::new();
+        for (index, ty) in package.template.program.types.iter().enumerate() {
+            if ir::package_option(ty).is_some() {
+                let target = r.types[index];
+                if target == r.argument {
+                    return Err(problem("package option envelope aliases the opaque argument"));
+                }
+                options.push(target);
+            }
+        }
         bindings.instances[r.function] = Some(Instance { owner: package.owner.clone(),
             family: r.family.clone(), operation: r.operation.clone(),
-            argument: r.argument, representation: r.representation,
+            argument: r.argument, frame: ir::PackageFrame { representation: r.representation, options },
             contract: sha256::hex_digest(&contract(&package.template)?) });
     }
     for helper in helpers {
@@ -329,7 +353,7 @@ pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Pac
 fn owns_parameter(t: &ir::PackageTemplate, ty: usize) -> bool {
     if ty == t.parameter { return true; }
     if let ir::TypeKind::Struct { fields, .. } = &t.program.types[ty].kind {
-        return ty == t.representation && fields.iter().any(|field| parameter_field(t, field.ty));
+        return ty == t.representation && fields.iter().any(|field| parameter_field(&t.program.types, field.ty, t.parameter));
     }
     let mut ty = ty;
     while let Some(payload) = ir::package_option(&t.program.types[ty]) {

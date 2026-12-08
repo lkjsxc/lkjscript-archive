@@ -26,11 +26,15 @@ local "slice" 8 let
 local "reader" 9 let
 local "$" 5 let
 local "answer" 3 let
+local "count" 4 let
 @60:1 int 0 42
 @61:1 array 1 0
 @62:1 slice-borrow 2 shared 1
+@63:1 int 6 0
 @63:1 call 3 0 2
 @64:1 call 4 1 3
 @65:1 intrinsic 5 "cast" 4
+@66:1 drop 1
+@66:1 drop-if 6
 @66:1 return 5
 endfn
