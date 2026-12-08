@@ -28,6 +28,11 @@
   laws replay at unit publication, including fully reused builds. The Reader
   compares sealed offset and remaining-count implementations against a
   client-selected model with symbolic slice bounds and octet positions.
+- [Linear owners](language.md#linear-values-and-normal-return-obligations)
+  can move through a closed `?Drop` pair and through vector push and pop.
+  Cleanup checks variant absence and exact vector emptiness on every normal
+  path. The delivery fixture checks runtime-sized rollback against the
+  recipient provider. [IR rules](ir.md#linear-structs-and-containers)
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)

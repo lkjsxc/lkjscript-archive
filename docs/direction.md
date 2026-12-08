@@ -43,6 +43,11 @@ Clients can require write exclusion on failure. For sealed slice readers, check
 the concrete call closure symbolically against the client model, including the
 loan origin, returned interval and frame on each exit.
 
+Conserve linear owners at admission. Check closed generic operations at an
+opaque owner and refine vector emptiness from the corresponding pop result.
+Bind settlement behavior to the exact provider separately from normal-return
+conservation. The defining checking unit is the representation principal.
+
 Keep source claims and checked instances labelled. Queries are bounded, edits are
 checked transactions and meaning comparisons use checked identities. Publish
 changes through checked operations where they fit. An authenticated historical
