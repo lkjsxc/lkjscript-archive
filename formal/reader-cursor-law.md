@@ -32,9 +32,9 @@ domain is `x,y,n >= 0`, `x+y <= usize::MAX`, and `n <= usize::MAX`.
 The private abstraction must normalize to one global projection, either
 `x` or `y`. Each projection is a bijection on positions at a fixed length.
 For an affine bound, the replayer minimizes over the base domain and can
-subtract one proven branch guard before minimizing. Signed 128-bit
-coefficients and constants are bounded before retention. A proof outside
-this fragment refuses conservatively.
+subtract one proven branch guard before minimizing. Signed coefficients and
+two-word constants are bounded before retention. A proof outside this fragment
+refuses conservatively.
 
 - Checked word operations are addition, subtraction, concrete multiplication,
   and ordered comparisons. Branch guards partition integer inputs using a
@@ -75,8 +75,8 @@ and compares the previous executable byte for byte on each attempt.
 
 The Reader law adds zero checked IR rules, zero IR opcodes and zero Lean
 proposition constructors. The new trusted replayer code comprises 218 lines
-for role binding and exit checks, 333 for checked instruction replay, and
-74 for affine bounds. It shares the existing authenticated body selection
+for role binding and exit checks, 337 for checked instruction replay, and
+110 for affine bounds. It shares the existing authenticated body selection
 and structured-control map. Each provider has a one-line private abstraction
 and zero separate proof annotations. The client's source model has seven
 nonblank lines.
@@ -86,12 +86,12 @@ keeping their checked intrinsic surface the same. Their source coordinates
 also match at the exported declarations. Swapping the provider rechecks its
 five bodies and reuses the client with zero checked bodies.
 
-The same compiler and client were used for three pairs per provider. Each
-empty store checked two units and emitted two objects. Each paired warm build
-reused both units and emitted zero objects. The replay compared eight
-symbolic exits per build.
+One compiler built directly from the stored seed and one client were used
+for three pairs per provider. Each empty store checked two units and emitted
+two objects. Each paired warm build reused both units and emitted zero
+objects. The replay compared eight symbolic exits per build.
 
 | Provider | Empty-store replay (ms) | Median (ms) | Warm replay (ms) | Median (ms) |
 | --- | --- | ---: | --- | ---: |
-| Offset | 4.412, 4.788, 4.635 | 4.635 | 4.540, 4.757, 4.586 | 4.586 |
-| Remaining count | 4.440, 5.088, 5.418 | 5.088 | 4.528, 4.632, 4.851 | 4.632 |
+| Offset | 2.628, 4.318, 2.653 | 2.653 | 4.148, 4.283, 2.350 | 4.148 |
+| Remaining count | 2.736, 2.816, 4.225 | 2.816 | 4.467, 4.283, 2.957 | 4.283 |

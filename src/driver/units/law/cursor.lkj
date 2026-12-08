@@ -5,7 +5,7 @@ use super::{error, link_binding, owner, selected, Records, Unit};
 use super::transition::{provider_surface, reachable_imports};
 use crate::{ast, ir, store};
 use execute::{Replay, Value, WorldState};
-use words::{Word, LENGTH, N, X, Y};
+use words::{initial_cursor, input_length, length_remainder, request_word, Word};
 
 fn definition(unit: &Unit, name: &str, params: usize) -> Result<usize, String> {
     let id = unit.function(name)?;
@@ -16,24 +16,24 @@ fn definition(unit: &Unit, name: &str, params: usize) -> Result<usize, String> {
 }
 
 fn empty_state() -> WorldState { WorldState { guards: Vec::new(), receiver: Value::Unit } }
-fn input() -> Value { Value::Buffer(Word::literal(0i128), LENGTH) }
+fn input() -> Value { Value::Buffer(Word::literal(0u64), input_length()) }
 
 fn physical(value: &Value, cursor: usize, guards: &[Word]) -> Result<Word, String> {
     let Value::Product(fields) = value else { return Err(error("expected the reader product")); };
-    let zero = Word::literal(0i128);
+    let zero = Word::literal(0u64);
     let Value::Buffer(first, last) = fields[1usize - cursor] else { return Err(error("reader lost its input loan")); };
-    if !first.agrees(zero, guards) || !last.agrees(LENGTH, guards) {
+    if !first.agrees(zero, guards) || !last.agrees(input_length(), guards) {
         return Err(error("reader changed the input extent"));
     }
     let word = fields[cursor].word().map_err(|problem: String| error(&problem))?;
-    if !word.nonnegative(guards) || !LENGTH.minus(word).nonnegative(guards) {
+    if !word.nonnegative(guards) || !input_length().minus(word).nonnegative(guards) {
         return Err(error("reader cursor left its representation domain"));
     }
     Ok(word)
 }
 
 fn position(word: Word, remaining: bool) -> Word {
-    if remaining { LENGTH.minus(word) } else { word }
+    if remaining { input_length().minus(word) } else { word }
 }
 
 fn check_result(value: &Value, success: bool, start: Word, end: Word, width: usize,
@@ -49,7 +49,7 @@ fn check_result(value: &Value, success: bool, start: Word, end: Word, width: usi
     let Value::Octets(lanes) = &values[0usize] else { return Err(error("reader did not return the input octets")); };
     for at in 0usize..8usize {
         let agrees = match lanes[at] {
-            Some(index) => at < width && index.agrees(start.plus(Word::literal(at as i128)), guards),
+            Some(index) => at < width && index.agrees(start.plus(Word::literal(at as u64)), guards),
             None => at >= width,
         };
         if !agrees { return Err(error("reader returned a different input octet or bit position")); }
@@ -68,24 +68,24 @@ struct Law<'a> {
 
 impl Law<'_> {
     fn operation(&self, id: usize, width: usize, exact: bool) -> Result<usize, String> {
-        let start = position(X, self.remaining);
-        let request = if width == 0usize { N } else { Word::literal(width as i128) };
-        let mode = Value::literal(if exact { 1i128 } else { 0i128 });
-        let args = vec![Value::Word(LENGTH), Value::Word(start), Value::Word(request), mode.clone()];
+        let start = position(initial_cursor(), self.remaining);
+        let request = if width == 0usize { request_word() } else { Word::literal(width as u64) };
+        let mode = Value::literal(if exact { 1u64 } else { 0u64 });
+        let args = vec![Value::Word(input_length()), Value::Word(start), Value::Word(request), mode.clone()];
         let mut checked = 0usize;
         for model in self.client.run(self.step, args, empty_state())? {
             let Value::Product(model_fields) = model.value else { return Err(error("expected a client transition product")); };
-            let success = model_fields[0usize].word().map_err(|problem: String| error(&problem))?.concrete() == Some(1i128);
+            let success = model_fields[0usize].word().map_err(|problem: String| error(&problem))?.concrete() == Some(1u64);
             let count = model_fields[1usize].word().map_err(|problem: String| error(&problem))?;
             let next = model_fields[2usize].word().map_err(|problem: String| error(&problem))?;
             let guards = &model.world.guards;
             if success {
                 if !next.agrees(start.plus(count), guards) || !next.minus(start).nonnegative(guards)
-                    || !LENGTH.minus(next).nonnegative(guards) || !request.minus(count).nonnegative(guards)
+                    || !input_length().minus(next).nonnegative(guards) || !request.minus(count).nonnegative(guards)
                     || (exact && !count.agrees(request, guards)) {
                     return Err(error("client emitted an invalid successful reader interval"));
                 }
-            } else if !exact || !next.agrees(start, guards) || !count.agrees(Word::literal(0i128), guards) {
+            } else if !exact || !next.agrees(start, guards) || !count.agrees(Word::literal(0u64), guards) {
                 return Err(error("client emitted an invalid failed reader interval"));
             }
             let mut provider_args = vec![Value::Receiver];
@@ -184,21 +184,21 @@ pub(super) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
 
     let client_replay = Replay { unit: &consumer, reader: None, cursor: None };
     let provider_replay = Replay { unit: &provider, reader: Some(repr), cursor: Some(cursor) };
-    let zero = Word::literal(0i128);
+    let zero = Word::literal(0u64);
     for initial in client_replay.run(init, Vec::new(), empty_state())? {
         if !initial.value.word().map_err(|problem: String| error(&problem))?.agrees(zero, &initial.world.guards) {
             return Err(error("reader model must start at zero"));
         }
     }
     let mut fields = vec![input(), input()];
-    fields[cursor] = Value::Word(X);
+    fields[cursor] = Value::Word(initial_cursor());
     let reader = Value::Product(fields);
     let world = WorldState { guards: Vec::new(), receiver: reader.clone() };
     let mut remaining = None;
     for exit in provider_replay.run(relation, vec![Value::Receiver], world)? {
         let word = exit.value.word().map_err(|problem: String| error(&problem))?;
         // One global bijection is required over every feasible branch.
-        let projected = if word == X { false } else if word == Y { true }
+        let projected = if word == initial_cursor() { false } else if word == length_remainder() { true }
             else { return Err(error("reader abstraction must recover offset or remaining position")); };
         if remaining.is_some_and(|prior| prior != projected) {
             return Err(error("reader abstraction changes its encoding across branches"));

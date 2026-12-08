@@ -24,7 +24,7 @@ pub(super) enum Value {
 type Eval<T> = Result<T, String>;
 
 impl Value {
-    pub(super) fn literal(value: i128) -> Self { Self::Word(Word::literal(value)) }
+    pub(super) fn literal(value: u64) -> Self { Self::Word(Word::literal(value)) }
 
     pub(super) fn word(&self) -> Eval<Word> {
         match self { Self::Word(value) => Ok(*value), _ => Err("expected an unsigned word".to_string()) }
@@ -33,8 +33,8 @@ impl Value {
     fn condition(&self) -> Eval<Word> {
         match self {
             Self::Condition(value) => Ok(*value),
-            Self::Word(value) if value.concrete() == Some(0i128) => Ok(Word::literal(-1i128)),
-            Self::Word(value) if value.concrete() == Some(1i128) => Ok(Word::literal(0i128)),
+            Self::Word(value) if value.concrete() == Some(0u64) => Ok(Word::literal(0u64).complement()),
+            Self::Word(value) if value.concrete() == Some(1u64) => Ok(Word::literal(0u64)),
             _ => Err("expected a branch condition".to_string()),
         }
     }
@@ -42,7 +42,7 @@ impl Value {
     fn octets(&self) -> Eval<Vec<Option<Word>>> {
         match self {
             Self::Octets(lanes) => Ok(lanes.clone()),
-            Self::Word(value) if value.concrete() == Some(0i128) => Ok(vec![None; 8usize]),
+            Self::Word(value) if value.concrete() == Some(0u64) => Ok(vec![None; 8usize]),
             _ => Err("expected octet lanes or a zero literal".to_string()),
         }
     }
@@ -50,14 +50,14 @@ impl Value {
 
 pub(super) fn shared_bytes(program: &ir::Program, ty: usize) -> bool {
     let TypeKind::Ref { inner, mutable: false } = program.types[ty].kind else { return false; };
-    matches!(program.types[inner].kind, TypeKind::Slice { inner: ir::U8, mutable: false })
+    matches!(program.types[inner].kind, TypeKind::Slice { inner, mutable: false } if inner == ir::U8)
 }
 
 fn plain(program: &ir::Program, ty: usize, reader: Option<usize>, depth: usize) -> bool {
     if depth == 0usize || program.destructors.iter().any(|(target, _)| *target == ty) {
         return false;
     }
-    if matches!(ty, ir::UNIT | ir::BOOL | ir::U8 | ir::U64) || shared_bytes(program, ty) {
+    if ty == ir::UNIT || ty == ir::BOOL || ty == ir::U8 || ty == ir::U64 || shared_bytes(program, ty) {
         return true;
     }
     match &program.types[ty].kind {
@@ -105,7 +105,7 @@ impl State {
                     let at = self.locals[*index].word()?;
                     let absolute = start.plus(at);
                     if !absolute.valid(&self.world.guards) ||
-                        !end.minus(absolute).minus(Word::literal(1i128))
+                        !end.minus(absolute).minus(Word::literal(1u64))
                             .nonnegative(&self.world.guards) {
                         return Err("unproved input byte index".to_string());
                     }
@@ -125,11 +125,14 @@ impl State {
             self.locals[place.local] = value;
             return Ok(());
         }
-        if let [Projection::Deref, Projection::Field(field)] = place.projections.as_slice() {
-            if Some(*field) == cursor && matches!(self.locals[place.local], Value::Receiver) {
-                if let Value::Product(fields) = &mut self.world.receiver {
-                    fields[*field] = Value::Word(value.word()?);
-                    return Ok(());
+        if place.projections.len() == 2usize && place.projections[0usize] == Projection::Deref &&
+            matches!(self.locals[place.local], Value::Receiver) {
+            if let Projection::Field(field) = place.projections[1usize] {
+                if Some(field) == cursor {
+                    if let Value::Product(fields) = &mut self.world.receiver {
+                        fields[field] = Value::Word(value.word()?);
+                        return Ok(());
+                    }
                 }
             }
         }
@@ -156,10 +159,10 @@ impl State {
         }
         if *op == BinaryOp::Shl {
             let amount = rhs.word()?.concrete().ok_or("nonliteral octet shift".to_string())?;
-            if amount < 0i128 || amount >= 64i128 || amount % 8i128 != 0i128 {
+            if amount >= 64u64 || amount % 8u64 != 0u64 {
                 return Err("shift must move whole octets within a word".to_string());
             }
-            let count = (amount / 8i128) as usize;
+            let count = (amount / 8u64) as usize;
             let lanes = lhs.octets()?;
             let mut result = vec![None; 8usize];
             for at in 0usize..8usize - count { result[at + count] = lanes[at]; }
@@ -189,12 +192,13 @@ impl State {
 
     fn evaluate(&mut self, f: &ir::Function, op: &Op, cursor: Option<usize>) -> Eval<()> {
         let (dst, value) = match op {
-            Op::Int { dst, value } => (*dst, Value::literal((*value as u64) as i128)),
+            Op::Int { dst, value } => (*dst, Value::literal(*value as u64)),
             Op::Unit { dst } => (*dst, Value::Unit),
             Op::Read { dst, place, moving } if !*moving || place.projections.is_empty() =>
                 (*dst, self.place(place)?),
             Op::Borrow { dst, place, mutable } => {
-                let value = if matches!(place.projections.as_slice(), [Projection::Deref]) &&
+                let value = if place.projections.len() == 1usize &&
+                    place.projections[0usize] == Projection::Deref &&
                     matches!(self.locals[place.local], Value::Receiver) {
                     Value::Receiver
                 } else {
@@ -229,7 +233,7 @@ impl State {
             Op::Variant { dst, variant, fields } => (*dst, Value::Variant(*variant, values(&self.locals, fields))),
             Op::TagTest { dst, place, variant } => {
                 let Value::Variant(actual, _) = self.place(place)? else { return Err("tag test outside a known variant".to_string()); };
-                (*dst, Value::literal(if *variant == actual { 1i128 } else { 0i128 }))
+                (*dst, Value::literal(if *variant == actual { 1u64 } else { 0u64 }))
             }
             Op::Intrinsic { dst, name: IntrinsicOp::VecLen, args } => {
                 let Value::Buffer(start, end) = self.locals[args[0usize]] else { return Err("length outside the input".to_string()); };
