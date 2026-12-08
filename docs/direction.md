@@ -20,6 +20,9 @@ trusted semantics against an explicit model and real programs.
 
 Total scalar predicates and captured lengths belong in checked function interfaces;
 both engines enforce preconditions and normal-return postconditions.
+Diagnose inevitable overflow at direct source calls from exact operands and the
+available callee body using existing scalar semantics. Keep runtime arithmetic
+checks and independent IR admission unchanged.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain
 it in interfaces and checked meaning. Views stay in locals, parameters, results
