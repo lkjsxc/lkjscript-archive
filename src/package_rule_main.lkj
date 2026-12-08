@@ -291,6 +291,113 @@ fn owner_family_agreement(world: &mut World, values: &[ir::PackageTemplate]) {
     assert_eq!(errors[0usize].message, "package operations disagree on family declaration");
     world.stdout().write(b"ok package owner family declaration disagreement refused\n");
 }
+
+fn insert_field_read(program: &mut ir::Program, function: usize, row: usize, owner: usize, field: usize, line: usize) {
+    let body = &mut program.functions[function];
+    let dst = body.locals.len();
+    body.locals.push(ir::Local { name: "forged".to_string(), ty: ir::U64, mutable: false });
+    let mut rows = body.body[..row].to_vec();
+    rows.push(ir::Instruction { op: ir::Op::Read { dst, moving: false,
+        place: ir::Place { local: owner, projections: vec![ir::Projection::Field(field)] } },
+        file: None, line, column: 1usize });
+    rows.extend_from_slice(&body.body[row..]);
+    body.body = rows;
+}
+
+fn borrowed_reader(world: &mut World, context: &native::units::Context<'_>) {
+    let no_imports: Vec<Import> = Vec::new();
+    let owner = units::check_unit_with_exports("reader", "reader", load(world, "owner-reader"),
+        &no_imports, &[0usize, 1usize], &[9usize]).unwrap();
+    let program = load(world, "client-reader");
+    let imports = vec![unit_interpreter::named_import(&owner, &program).unwrap()];
+    let client = units::check_unit_with_exports("client", "reader-client", program.clone(),
+        &imports, &[2usize], &[0usize; 0]).unwrap();
+    let image = unit_interpreter::link_provider("client", program.clone(), &owner,
+        imports[0usize].types.clone(), imports[0usize].functions.clone()).unwrap();
+    let mut host: Vec<u8> = Vec::new();
+    assert!(matches!(image.run(2usize, &[0u64; 0], &mut host).unwrap().value, interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, _) = native(world, &owner, &client, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    let mut forged = program;
+    insert_field_read(&mut forged, 2usize, 4usize, 3usize, 1usize, 67usize);
+    let errors = units::check_unit_with_exports("client", "reader-forged", forged.clone(),
+        &imports, &[2usize], &[0usize; 0]).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_SEAL"); assert_eq!(errors[0usize].line, 67usize);
+    let image = unit_interpreter::link_provider("client", forged, &owner,
+        imports[0usize].types.clone(), imports[0usize].functions.clone()).unwrap();
+    let error = image.run(2usize, &[0u64; 0], &mut host).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, 67usize);
+    world.stdout().write(b"ok borrowed Reader: native/interpreter 42, raw E_SEAL/M_SEAL\n");
+}
+
+fn refuses_stack_template(world: &mut World, value: ir::PackageTemplate, code: &str, message: &str) {
+    let values = vec![value];
+    let no_imports: Vec<Import> = Vec::new();
+    let no_requests: Vec<ir::PackageInstance> = Vec::new();
+    let errors = units::check_unit_with_packages("owner", "stack-template-mutant", load(world, "owner"),
+        &no_imports, &[0usize; 0], &[0usize; 0], &values, &no_requests,
+        &exports(&values), None).err().unwrap();
+    assert_eq!(errors[0usize].code, code);
+    assert!(errors[0usize].message.contains(message));
+}
+
+fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
+    let values = vec![ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::stack_new".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-new") },
+        ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::peek".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-peek") }];
+    let owner = make_owner(world, "stack", &values);
+    let requests = vec![ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
+        operation: "owner::stack_new".to_string(), argument: 3usize, representation: 7usize, function: 0usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize] },
+        ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
+        operation: "owner::peek".to_string(), argument: 3usize, representation: 7usize, function: 1usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize, 9usize, 10usize, 11usize, 12usize] }];
+    let program = load(world, "client-stack");
+    let (client, _) = admit("client", program.clone(), &owner, &requests, None).unwrap();
+    assert!(matches!(execute(world, &owner, program.clone(), &requests).unwrap().value,
+        interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, _) = native(world, &owner, &client, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    let mut forged = program.clone();
+    insert_field_read(&mut forged, 3usize, 5usize, 4usize, 1usize, 47usize);
+    let errors = admit("client", forged.clone(), &owner, &requests, None).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_SEAL"); assert_eq!(errors[0usize].line, 47usize);
+    let error = execute(world, &owner, forged, &requests).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, 47usize);
+
+    let mut wrong_origin = program.clone();
+    wrong_origin.functions[1usize].return_source = Some(ir::ReturnSource::Static);
+    refused_warm(wrong_origin, &owner, &requests, &client);
+    let mut wrong_callee = program.clone();
+    let mut other = wrong_callee.functions[2usize].clone();
+    other.name = "other_last".to_string();
+    if let ir::Op::Int { value, .. } = &mut other.body[0usize].op { *value = 1; }
+    wrong_callee.functions.push(other);
+    if let ir::Op::Call { function, .. } = &mut wrong_callee.functions[1usize].body[1usize].op { *function = 4usize; }
+    refused_warm(wrong_callee, &owner, &requests, &client);
+    let mut wrong_option = program.clone();
+    wrong_option.types[12usize].name = "WrongOption".to_string();
+    refused_warm(wrong_option, &owner, &requests, &client);
+    let mut wrong_vec = program.clone();
+    wrong_vec.types[8usize].kind = ir::TypeKind::Vec { inner: 2usize };
+    refused_warm(wrong_vec, &owner, &requests, &client);
+
+    let mut wrong_graph = values[1usize].clone();
+    if let ir::Op::Call { function, .. } = &mut wrong_graph.program.functions[0usize].body[1usize].op { *function = 0usize; }
+    refuses_stack_template(world, wrong_graph, "E_PACKAGE", "unsupported package callee");
+    let mut privileged_helper = values[1usize].clone();
+    privileged_helper.program.functions[0usize].locals[1usize].ty = 10usize;
+    if let ir::Op::Borrow { place, .. } = &mut privileged_helper.program.functions[0usize].body[0usize].op { place.projections.pop(); }
+    privileged_helper.program.functions[1usize].locals[0usize].ty = 10usize;
+    if let ir::Op::Borrow { place, .. } = &mut privileged_helper.program.functions[1usize].body[1usize].op {
+        place.projections = vec![ir::Projection::Deref, ir::Projection::Field(0usize),
+            ir::Projection::Index(1usize)];
+    }
+    refuses_stack_template(world, privileged_helper, "E_SEAL", "representation");
+    world.stdout().write(b"ok borrowed Stack: native/interpreter 42, raw E_SEAL/M_SEAL, six package mutants\n");
+}
+
 fn main(mut world: World) {
     world.stdout().write(b"checking package template admission\n");
     let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
@@ -298,6 +405,8 @@ fn main(mut world: World) {
     owner_family_agreement(&mut world, &values);
     let sealed = runtime(&mut world); let context = native::units::Context::new(&sealed);
     world.stdout().write(b"package runtime checked\n");
+    borrowed_reader(&mut world, &context);
+    borrowed_stack(&mut world, &context);
     let first = positive(&mut world, &provider, "client-i64", 3usize, 7usize, &context);
     positive(&mut world, &provider, "client-item", 7usize, 8usize, &context);
     positive(&mut world, &provider, "client-copy", 7usize, 8usize, &context);
