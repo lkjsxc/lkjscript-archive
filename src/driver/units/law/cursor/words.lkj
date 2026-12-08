@@ -1,0 +1,74 @@
+// The variables are the initial physical cursor, the rest of the length,
+// and the request. Their domain is x,y,n >= 0, x+y <= MAX, n <= MAX.
+const MAX: i128 = 0xffffffffffffffffu64 as i128;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Word {
+    constant: i128,
+    x: i128,
+    y: i128,
+    n: i128,
+}
+
+pub(super) const X: Word = Word { constant: 0i128, x: 1i128, y: 0i128, n: 0i128 };
+pub(super) const Y: Word = Word { constant: 0i128, x: 0i128, y: 1i128, n: 0i128 };
+pub(super) const N: Word = Word { constant: 0i128, x: 0i128, y: 0i128, n: 1i128 };
+pub(super) const LENGTH: Word = Word { constant: 0i128, x: 1i128, y: 1i128, n: 0i128 };
+
+fn min(left: i128, right: i128) -> i128 { if left < right { left } else { right } }
+
+impl Word {
+    pub(super) fn literal(constant: i128) -> Self {
+        Self { constant, x: 0i128, y: 0i128, n: 0i128 }
+    }
+
+    pub(super) fn concrete(self) -> Option<i128> {
+        if self.x == 0i128 && self.y == 0i128 && self.n == 0i128 { Some(self.constant) }
+        else { None }
+    }
+
+    pub(super) fn plus(self, other: Self) -> Self {
+        Self { constant: self.constant + other.constant, x: self.x + other.x,
+            y: self.y + other.y, n: self.n + other.n }
+    }
+
+    pub(super) fn minus(self, other: Self) -> Self {
+        Self { constant: self.constant - other.constant, x: self.x - other.x,
+            y: self.y - other.y, n: self.n - other.n }
+    }
+
+    pub(super) fn complement(self) -> Self { Self::literal(-1i128).minus(self) }
+
+    // Bound stored expressions before they enter a frame or a path. All
+    // temporary differences and their products with MAX then fit in i128.
+    pub(super) fn bounded(self) -> bool {
+        let limit = 0x1000000i128;
+        let offset = limit * MAX;
+        self.x >= -limit && self.x <= limit && self.y >= -limit && self.y <= limit
+            && self.n >= -limit && self.n <= limit
+            && self.constant >= -offset && self.constant <= offset
+    }
+
+    fn domain(self) -> bool {
+        self.constant + min(0i128, min(self.x, self.y)) * MAX + min(0i128, self.n) * MAX >= 0i128
+    }
+
+    pub(super) fn nonnegative(self, guards: &[Word]) -> bool {
+        self.domain() || guards.iter().any(|guard| self.minus(*guard).domain())
+    }
+
+    pub(super) fn valid(self, guards: &[Word]) -> bool {
+        self.bounded() && self.nonnegative(guards) && Self::literal(MAX).minus(self).nonnegative(guards)
+    }
+
+    pub(super) fn agrees(self, other: Self, guards: &[Word]) -> bool {
+        self.minus(other).nonnegative(guards) && other.minus(self).nonnegative(guards)
+    }
+
+    pub(super) fn product(self, other: Self) -> Option<Self> {
+        let left = self.concrete()?;
+        let right = other.concrete()?;
+        if right != 0i128 && left > MAX / right { return None; }
+        Some(Self::literal(left * right))
+    }
+}

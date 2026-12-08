@@ -24,6 +24,10 @@
   CFGs, or prove native refinement; its restricted declaration schema and unverified
   fixture quotation remain explicit boundaries. The [D1 probe](../formal/generic-owners.md)
   retains the ordinary generic limitations that motivated this bounded extension.
+- Authored [counter](units.md#finite-transition-laws) and [Reader](units.md#reader-cursor-laws)
+  laws replay at unit publication, including fully reused builds. The Reader
+  compares sealed offset and remaining-count implementations against a
+  client-selected model with symbolic slice bounds and octet positions.
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
@@ -55,7 +59,6 @@ production control flow and T-destroying templates are outside that theorem.
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
-This branch checks authored [finite transition laws](units.md#finite-transition-laws) at unit publication. The next model is the reader's short-read cursor law.
 Named functions as callable values remain the next producer-only language work.
 Revisit query/help growth, predicate syntax and large-body edits when an observed
 workload gives them priority.
