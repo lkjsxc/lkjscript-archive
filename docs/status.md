@@ -26,8 +26,10 @@
   retains the ordinary generic limitations that motivated this bounded extension.
 - Authored [counter](units.md#finite-transition-laws) and [Reader](units.md#reader-cursor-laws)
   laws replay at unit publication, including fully reused builds. The Reader
-  compares sealed offset and remaining-count implementations against a
-  client-selected model with symbolic slice bounds and octet positions.
+  compares reached operations on sealed offset and remaining-count providers
+  against a client-selected model with symbolic slice bounds and octet positions.
+  A byte-and-word client needs no view-read call. Fixed reads can use an ordinary
+  `while` loop over the returned view.
 - Checker admission rejects persistent body claims as evidence. The real checker
   unit fixture rechecks and relinks the checker after a private body edit and
   reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
