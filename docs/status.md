@@ -32,14 +32,14 @@
 - Isolated copied harnesses derive their module closure. Explicit roots refuse missing compiler dependencies in the fast landing preflight.
 - Native gate, real-program host tools and advisory Rust witness passed on
   main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47630258842/attempts/1)
-- Nongeneric named free functions are callable values through checked nominal environments. [Callable values](language.md#declared-regions-and-closures)
+- Named free functions and their concrete generic applications use checked nominal callable environments. [Callable values](language.md#declared-regions-and-closures)
 
 ## Next
 
 `Fn` and `FnMut` lending bounds use checked argument origins on both engines. [Declared regions and closures](language.md#declared-regions-and-closures)
 Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
 client-owned law on a scalar import and nongeneric sealed owners.
-Generic function item applications and explicitly named/static input regions remain separate work.
+Explicitly named and static function item input regions need a callable-region proof.
 Revisit query/help growth, predicate syntax and large-body edits when an observed
 workload gives them priority.
 
