@@ -33,6 +33,8 @@ fn flat<H: Host>(vm: &Interpreter<'_, H>, cell: Location) -> Result<Vec<u64>, Ru
 // The admission fragment excludes effects, indirect calls, custom destruction
 // and interior mutation. Its only writes through a loan are assign and replace.
 // A move or destruction through the loan is excluded at admission as well.
+// Call results go to frame locals. Storing a result through a loan uses Assign,
+// and stores made inside callees are observed in their own frames.
 fn writes<H: Host>(vm: &Interpreter<'_, H>, frame: &Frame, receiver: Location) -> Result<bool, RunError> {
     let instruction = &vm.program.functions[frame.function].body[frame.pc];
     let target = match &instruction.op {

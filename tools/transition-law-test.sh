@@ -78,15 +78,32 @@ sed 's/pub fn read(s: \&Counter) -> i64 { represent(s) }/pub fn read(s: \&Counte
     "$fixtures/counter.lkj" >"$provider"
 refuse 'reader differs from relation at model state 256'
 
-# Both a private memo update and a same-byte write satisfy the default model.
-for assignment in '0u8' 's.digit'; do
+# A client can write a public field and reach a state the constructor never produces.
+sed -e 's/full: bool }/full: bool, pub bad: bool }/' \
+    -e 's/full: false }/full: false, bad: false }/' \
+    -e '/fn represent(/s/if s.full/if s.bad { 257i64 } else if s.full/' "$fixtures/counter.lkj" >"$provider"
+refuse 'receiver abstraction leaves its declared domain'
+# The law must cover the provider's callable surface, even when the client
+# uses only the selected operations and the representation is private.
+sed 's/pub bad: bool/bad: bool/' "$provider" >"$tmp/private.lkj"
+mv "$tmp/private.lkj" "$provider"
+printf '%s\n' 'pub fn corrupt(s: &mut Counter) { s.bad = true; }' >>"$provider"
+refuse 'extra provider export counter::corrupt'
+
+# The strict policy also observes storing the result of a helper call.
+for assignment in '0u8' 's.digit' 'zero()'; do
     sed "s/if s.full { panic!/if s.full { s.digit = $assignment; panic!/" "$fixtures/counter.lkj" >"$provider"
+    if [ "$assignment" = 'zero()' ]; then printf '%s\n' 'fn zero() -> u8 { 0u8 }' >>"$provider"; fi
     cp "$fixtures/units.lkj" "$tmp/src/units.lkj"
     accept
     cp "$tmp/image" "$tmp/previous"
     sed 's/represent full"/represent full no-write-on-failure"/' "$fixtures/units.lkj" >"$tmp/src/units.lkj"
     refuse 'receiver write on failure at model state 256'
 done
+# If the helper itself traps, the store never executes.
+sed 's/if s.full { panic!("full"); }/if s.full { s.digit = stop(); }/' "$fixtures/counter.lkj" >"$provider"
+printf '%s\n' 'fn stop() -> u8 { panic!("full"); }' >>"$provider"
+accept
 cp "$fixtures/counter.lkj" "$provider"
 accept
 cp "$tmp/image" "$tmp/previous"
