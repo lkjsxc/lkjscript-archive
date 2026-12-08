@@ -5,6 +5,7 @@ mod spec_contracts;
 mod associated_bindings;
 mod borrow_cleanup;
 mod borrow_order;
+pub(crate) mod brand;
 mod capabilities;
 mod cells;
 mod closures;
@@ -508,6 +509,9 @@ fn lower_definitions_with_evidence(
     };
     if problems.is_empty() {
         if let Err(problem) = static_range::check_direct_calls(&meaning) {
+            return std::result::Result::Err(vec![problem]);
+        }
+        if let Err(problem) = brand::check_brands(&meaning) {
             return std::result::Result::Err(vec![problem]);
         }
         return std::result::Result::Ok(meaning);

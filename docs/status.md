@@ -10,6 +10,8 @@
 - Track D proves literal `usize` return bounds, direct-call preconditions and
   constant indices into immutable slices under checked length guards.
   [Proof rules](ir.md#function-specifications)
+- Arena handles carry inferred brands: a handle used with another arena of its Kind is
+  `E_BRAND` before publication (census entry 15 is beyond). [Branded handles](language.md#branded-arena-handles)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)

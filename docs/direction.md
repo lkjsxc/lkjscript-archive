@@ -23,6 +23,8 @@ both engines enforce preconditions and normal-return postconditions.
 Diagnose inevitable overflow at direct source calls from exact operands and the
 available callee body using existing scalar semantics. Keep runtime arithmetic
 checks and independent IR admission unchanged.
+Infer arena brands from data flow and refuse a handle used with another arena
+before publication; keep the run-time owner check for flows the inference cannot follow.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain
 it in interfaces and checked meaning. Views stay in locals, parameters, results

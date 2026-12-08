@@ -2,6 +2,9 @@
 //! Kind gives a nominal graph class. owner is an application-assigned namespace;
 //! distinct arenas of one Kind must receive different owner values while any
 //! handle from either arena can still exist. The arena itself is not Clone.
+//! The checker infers each handle's arena; a handle used with an arena of another
+//! identity is refused (E_BRAND). `recognize` is the explicit, run-time-checked way
+//! to move a handle between arenas.
 //! A removed slot changes generation before reuse. Generation exhaustion retires
 //! the slot permanently, so a previously issued handle never becomes valid again.
 use crate::Option;
@@ -68,6 +71,10 @@ impl<T, Kind> Arena<T, Kind> {
             && self.slots[handle.index].generation == handle.generation
             && self.slots[handle.index].value.is_some()
     }
+    /// Re-issue a handle under this arena's brand when this arena issued it.
+    pub fn recognize(&self, handle: Handle<Kind>) -> Option<Handle<Kind>> {
+        if self.contains(&handle) { Option::Some(handle) } else { Option::None }
+    }
     pub fn get(&self, handle: &Handle<Kind>) -> Option<&T> {
         if !self.contains(handle) { return Option::None; }
         self.slots[handle.index].value.as_ref()
@@ -120,9 +127,9 @@ fn different_namespaces_reject_handle() {
     let mut right: Arena<usize, TestKind> = Arena::new(11u64);
     let handle = left.insert(40usize);
     right.insert(41usize);
-    assert!(!right.contains(&handle));
-    assert!(right.get_mut(&handle).is_none());
-    assert!(right.remove(&handle).is_none());
+    // A foreign handle can only reach another arena through `recognize`.
+    assert!(right.recognize(handle).is_none());
+    assert_eq!(left.recognize(handle), Option::Some(handle));
     assert_eq!(left.len(), 1usize);
     assert_eq!(right.len(), 1usize);
 }

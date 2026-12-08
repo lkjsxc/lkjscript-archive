@@ -1326,7 +1326,7 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | Collection copying/equality | extend_from_slice/to_vec clone in order; empty input does no clones. Vec Clone requires Clone; equality requires only PartialEq, checks length then element ==, and Vec ne negates the whole result. Nested types/floats/custom implementations follow selected traits. | Inherent clone/ne cannot replace generic contracts. Arrays use array[..].to_vec(); helper signatures and element constraints check independently. |
 | Slice/Vec helpers | starts_with borrows. copy_from_slice needs Copy and equal lengths, with array receivers written as array[..].copy_from_slice(source). Predicate split retains empty groups at delimiters. clear/truncate destroy removed elements forward. `Vec::remove` transfers the indexed element, shifts the tail in order and traps if the index is out of bounds. Stable sort, retain and remove use ordinary checked source. | Further primitive conversions, Sum/FromIterator and exclusive iter_mut need their own contracts. |
 | Ordered maps/sets | BTreeMap uses an indexed AVL arena/free slots with logarithmic lookup/insertion/removal; BTreeSet reuses it. Sorted shared/owned iteration, map keys/values/first_key_value/pop_first/retain and set first/pop_first. Clear/drop and partially consumed iterators destroy in key order; Clone/Default/equality ignore arena shape. | Entirely source algorithms over existing storage, not new trusted primitives. |
-| Generational arenas | std::arena::Arena<T,Kind> owns graph nodes; Handle<Kind> stores owner namespace/index/generation. get/get_mut lend temporary checked views; remove moves the value and invalidates prior handles. Exhausted generations retire. | Caller assigns distinct same-Kind owner IDs while any handle survives. Handles are values, not authority; no heap views or new IR. [Million-node specimen](../examples/object_graph/README.md). |
+| Generational arenas | std::arena::Arena<T,Kind> owns graph nodes; Handle<Kind> stores owner namespace/index/generation. get/get_mut lend temporary checked views; remove moves the value and invalidates prior handles. Exhausted generations retire. | Source checking refuses a handle used with another arena (`E_BRAND`, [branded handles](#branded-arena-handles)); the owner ID remains the run-time fallback. Handles are values, not authority; no heap views or new IR. [Million-node specimen](../examples/object_graph/README.md). |
 
 ### Copy on write and double-ended collections
 
@@ -1747,6 +1747,39 @@ actual emitted marker types through both production layout calculations.
 The conformance cases distinguish non-Copy element types, absent Send/Sync
 obligations, whole-value outlives requirements, destruction, region boundaries
 and attempts to use the physical array representation as source authority.
+
+### Branded arena handles
+
+Every `std::arena::Arena` value is a brand, and every `Handle<Kind>` belongs to
+the arena that issued it. Source checking infers this without annotations,
+through function signatures, owning structs, enum payloads, `Option`,
+collections, references and returns. `contains`, `get`, `get_mut` and `remove`
+assert that the handle belongs to the receiving arena. A handle that provably
+comes from another arena of the same Kind is refused with `E_BRAND`, located at
+the use or at the call that carries the handle into it:
+
+```rust
+let mut graph: Arena<Node, Kind> = Arena::new(1u64);
+let mut scratch: Arena<Node, Kind> = Arena::new(1u64);
+let stray = scratch.insert(node);
+path_weight(&graph, stray)  // E_BRAND: path_weight uses `stray` with `graph`
+```
+
+Each `Arena::new` call, and each call to a function returning a fresh arena
+such as `Tree::new`, mints a brand. Data flow merges brands and never fails by
+itself, so arenas of one Kind can live side by side, in one `Vec`, in one tuple
+or behind one reassigned variable. Each function gets an inferred summary of
+which result and written positions share a brand with its inputs and which
+input pairs it uses together; recursion reaches a fixpoint. To move a handle
+between arenas on purpose, write `arena.recognize(handle)`, which returns the
+handle under `arena`'s brand when `arena` issued it and `None` otherwise.
+
+The rule is a producer policy over concrete unoptimized lowering, like overflow
+at direct calls. It adds no IR type, operation or checker rule. Flows it cannot
+follow stay unconstrained and keep the run-time owner check: closures and
+`dyn` calls, recursive type positions, handles from two arenas merged into one
+variable or collection, iterations of one `Arena::new` site, and bodies across
+authenticated unit boundaries. Cases: [brand fixtures](../tests/conformance/brand).
 
 ## Function specifications
 

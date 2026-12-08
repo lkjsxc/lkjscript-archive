@@ -3041,7 +3041,9 @@ fn compile_snapshot(
                 if resumed.definitions != 0 {
                     // A changed callee can invalidate an unchanged caller, so
                     // check the reassembled source program before saving it.
-                    if let Err(problem) = elaborate::static_range::check_direct_calls(&resumed.program) {
+                    let mut policy = elaborate::static_range::check_direct_calls(&resumed.program);
+                    if policy.is_ok() { policy = elaborate::brand::check_brands(&resumed.program); }
+                    if let Err(problem) = policy {
                         let problems = vec![problem];
                         let blocked = "failed bodies are blocked; independent typed bodies were constructed and checked";
                         if options.command == "check" && crate::partial_check::retained_body_failure(&loaded, &problems) {
