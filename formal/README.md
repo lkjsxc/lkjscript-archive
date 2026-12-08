@@ -72,19 +72,24 @@ whose copy, move or forget set differs from the kernel's invalidation.
 
 The production ownership checker referees the table's roles independently of
 the generator. `tools/ir-effects-referee.pl` inserts a `drop` probe before and
-after each reachable instruction of checked IR (a source fixture in
-`tools/fixtures/ir-effects` and five checked conformance/semantics files),
-runs `lkjscript check`, and classifies each operand local as dead (E_MOVE at
-the probe), loaned (E_BORROW) or live. A def must be dead before and live
-after, a use dead after, an observed operand unchanged and alive, a loan base
-alive, a write not loaned. The `ir-effects-roles` gate suite requires
-agreement on every observation and refuses eleven role mutations. The whole-
-local probe cannot see partial moves (judged as writes), loans through
-`deref` (the reference stays droppable, so loans are judged only as alive),
-or immediates; `tag`, `image-ref` and the depth-targeted branches have no
-producer instance in the inputs.
+after each reachable instruction of checked IR (a source fixture and a
+hand-written callable with an argument in `tools/fixtures/ir-effects`, and five
+checked conformance/semantics files), runs `lkjscript check`, and classifies
+each operand local as dead (E_MOVE at the probe), loaned (E_BORROW) or live; a
+first diagnostic of another class elsewhere fails closed. A def must be dead
+before and live after, a use dead after, an observed operand unchanged and
+alive, a whole-local loan base loaned, a drop dead after, an assign live after.
+The `ir-effects-roles` gate suite requires agreement on every observation and
+an observation at every one of 48 operand fields, and refuses seventeen role
+mutations, including invoke/dyn-call arguments and four strengthening ones
+(def or use judged as a write, observe as a loan, drop as observe). The
+whole-local probe cannot see partial moves (judged as writes) or immediates,
+and still accepts a read or tag-test place judged as a write; `tag`,
+`image-ref` and the depth-targeted branches have no producer instance in the
+inputs.
 
-`tools/ir-loan-model.pl` closes the `deref` gap with a small loan model,
+Loans reached through `deref` are invisible to that probe (the reference stays
+droppable); `tools/ir-loan-model.pl` closes the gap with a small loan model,
 refereed the same way. On straight-line checked IR it tracks each loan's
 footprint (root local and path) and holders (moves, copies, projected leaves,
 aggregates, intrinsic and call results that can carry a reference, located by

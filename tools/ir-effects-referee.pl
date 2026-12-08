@@ -10,8 +10,13 @@
 #   use, uses      dead after (consume)
 #   observe        same state before and after, not dead
 #   place-observe  as observe
-#   place-loan     not dead after (a shared loan may leave the base usable)
-#   place-write    not loaned after
+#   place-loan     not dead after; loaned after when the place is the whole
+#                  local (the drop probe sees that loan)
+#   place-write    on a whole local: drop leaves it dead from a non-dead
+#                  state, drop-if leaves it dead (it may already be moved),
+#                  assign leaves it live, and any other
+#                  operation must neither find it dead nor leave it dead or
+#                  loaned; on a projected place, not loaned after
 #   place-move-F   dead after when F is set, otherwise as observe; a set F on a
 #                  projected place is a partial move, judged as place-write
 # imm and flag fields name no local. Control rows whose following point is
@@ -19,15 +24,25 @@
 # probed; their successors are dead until a structured join makes them live
 # again, and nothing at a dead point is judged. A local named by two fields of one instruction is not judged.
 #
-# Observations depend only on the compiler and the IR, never on the table, so
-# WORKDIR/observations caches them across runs that share it.
+# A first diagnostic elsewhere is the program's later use of the dropped
+# local (E_MOVE or E_BORROW there, so live); any other diagnostic class is
+# unexpected and no role accepts it.
 #
-# usage: ir-effects-referee.pl TABLE COMPILER WORKDIR [--require M,M,...] IR...
+# Observations depend only on the compiler binary and the IR, never on the
+# table, so WORKDIR/observations caches them across runs that share it; the
+# cache key includes the compiler's digest.
+#
+# --require takes mnemonics and MNEMONIC:FIELD pairs. A bare mnemonic must be
+# observed; MNEMONIC:FIELD must be observed at that operand field, so a list
+# field with no instance cannot pass unjudged.
+#
+# usage: ir-effects-referee.pl TABLE COMPILER WORKDIR [--require M,M:F,...] IR...
 use strict;
 use warnings;
+use Digest::MD5;
 
 my ($table, $compiler, $work, @rest) = @ARGV;
-die "usage: $0 TABLE COMPILER WORKDIR [--require M,...] IR...\n" unless defined $work && @rest;
+die "usage: $0 TABLE COMPILER WORKDIR [--require M,M:F,...] IR...\n" unless defined $work && @rest;
 my %required;
 if ($rest[0] eq '--require') {
     shift @rest;
@@ -47,6 +62,11 @@ while (my $line = <$t>) {
 close $t;
 
 my $probe_location = '@9999:1';
+my $compiler_id = do {
+    open my $binary, '<', $compiler or die "$compiler: $!\n";
+    binmode $binary;
+    Digest::MD5->new->addfile($binary)->hexdigest;
+};
 our $current;
 my $checks = 0;
 my (%seen, @violations, %cache);
@@ -58,7 +78,7 @@ if (open my $saved, '<', $store) {
 
 sub state_of {
     my ($lines, $at, $local) = @_;
-    my $key = "$current:$at:$local";
+    my $key = "$compiler_id:$current:$at:$local";
     return $cache{$key} if exists $cache{$key};
     my @variant = @$lines;
     splice @variant, $at, 0, "$probe_location drop $local\n";
@@ -74,6 +94,8 @@ sub state_of {
         # Bare `@LINE` locations report the IR text line instead.
         if ("$1:$2" eq '9999:1' || "$1:$2" eq ($at + 1) . ':1') {
             $state = $3 eq 'E_BORROW' ? 'loaned' : $3 eq 'E_MOVE' ? 'dead' : "refused-$3";
+        } elsif ($3 ne 'E_MOVE' && $3 ne 'E_BORROW') {
+            $state = "unexpected-$3";
         }
         last;
     }
@@ -81,7 +103,8 @@ sub state_of {
 }
 
 sub judge {
-    my ($role, $flags, $before, $after) = @_;
+    my ($role, $flags, $before, $after, $mnemonic, $projected) = @_;
+    return 0 if "$before $after" =~ /unexpected/;
     return $before eq 'dead' && $after eq 'live' if $role eq 'def';
     return $after eq 'dead' if $role eq 'use' || $role eq 'uses';
     if ($role =~ /^place-move-(.+)$/) {
@@ -89,8 +112,14 @@ sub judge {
         $role = 'observe';
     }
     return $before eq $after && $after ne 'dead' if $role eq 'observe' || $role eq 'place-observe';
-    return $after ne 'dead' if $role eq 'place-loan';
-    return $after ne 'loaned' if $role eq 'place-write';
+    return $after ne 'dead' && ($projected || $after eq 'loaned') if $role eq 'place-loan';
+    if ($role eq 'place-write') {
+        return $after ne 'loaned' if $projected;
+        return $before ne 'dead' && $after eq 'dead' if $mnemonic eq 'drop';
+        return $after eq 'dead' if $mnemonic eq 'drop-if';
+        return $after eq 'live' if $mnemonic eq 'assign';
+        return $before ne 'dead' && $after eq 'live';
+    }
     die "unknown role $role\n";
 }
 
@@ -145,7 +174,7 @@ for my $ir (@rest) {
             }
         }
         my %count;
-        $count{$_->[2]}++ for @slots;
+        $count{$_->[2]}++ for grep { defined $_->[2] } @slots;
         for my $slot (@slots) {
             my ($name, $role, $local, $projected) = @$slot;
             # The probe drops the whole local, so a projected move is a partial
@@ -153,24 +182,26 @@ for my $ir (@rest) {
             $role = 'place-write' if $projected && $role =~ /^place-move-(.+)$/ && $flags{$1};
             next unless defined $local && $local =~ /^\d+$/ && $count{$local} == 1;
             my $after = state_of(\@lines, $index + 1, $local);
-            my $before = $role =~ /^(use|uses|place-loan|place-write)$/ ||
+            my $before = $role =~ /^(use|uses|place-loan)$/ ||
                 ($role =~ /^place-move-(.+)$/ && $flags{$1})
                 ? '-' : state_of(\@lines, $index, $local);
             $seen{$mnemonic}++;
-            next if judge($role, \%flags, $before, $after);
+            $seen{"$mnemonic:$name"}++;
+            next if judge($role, \%flags, $before, $after, $mnemonic, $projected);
             push @violations, sprintf "%s:%d: %s %s:%s local %s observed %s -> %s",
                 $ir, $index + 1, $mnemonic, $name, $role, $local, $before, $after;
         }
     }
 }
 for my $mnemonic (sort keys %required) {
-    push @violations, "required mnemonic $mnemonic was not observed" unless $seen{$mnemonic};
+    push @violations, "required " . ($mnemonic =~ /:/ ? 'field' : 'mnemonic') . " $mnemonic was not observed" unless $seen{$mnemonic};
 }
 open my $saved, '>', $store or die "$store: $!\n";
 print $saved map { "$_\t$cache{$_}\n" } sort keys %cache;
 close $saved;
 print STDERR "$_\n" for @violations;
 printf "%s ir-effects roles: %d operand observations, %d checker runs, mnemonics %s\n",
-    @violations ? 'refused' : 'ok', (eval { my $n = 0; $n += $_ for values %seen; $n }), $checks,
-    join ' ', map { "$_:$seen{$_}" } sort keys %seen;
+    @violations ? 'refused' : 'ok', (eval { my $n = 0; $n += $seen{$_} for grep { !/:/ } keys %seen; $n }), $checks,
+    join ' ', map { "$_:$seen{$_}" } grep { !/:/ } sort keys %seen;
+printf "fields observed: %s\n", join ' ', grep { /:/ } sort keys %seen;
 exit(@violations ? 1 : 0);

@@ -13,13 +13,22 @@ trap 'rm -rf "$work"' EXIT
 "$compiler" check "$work/roles.lkjir" --no-store
 inputs=("$work/roles.lkjir"
     tests/conformance/cells/ir_callable_cell.lkjir
+    tools/fixtures/ir-effects/invoke_args.lkjir
     tests/conformance/ir/drop_if_owned.lkjir
     tests/conformance/ir/enum_alternative_join.lkjir
     tests/conformance/ir/range_full_extent.lkjir
     tests/semantics/values/source_carriers_can_die_after_their_stored_references_are_returned_0.lkjir)
-# Every mnemonic whose operands these inputs exercise; immediates-only and
-# terminator rows have nothing to observe.
-required=array,assign,binary,bind,borrow,call,drop,drop-if,dyn-bind,dyn-call,float,if,int,intrinsic,invoke,read,slice-borrow,struct,tag-test,tag-test-place,text,unary,unit,variant,view-range
+# Every operand field these inputs exercise, so a field with no instance
+# cannot pass unjudged; immediates-only and terminator rows have nothing to
+# observe.
+required=array:dst,array:elements,assign:place,assign:src,binary:dst,binary:left,binary:right
+required+=,bind:dst,bind:environment,borrow:dst,borrow:place,call:args,call:dst,drop-if:place,drop:place
+required+=,dyn-bind:dst,dyn-bind:source,dyn-call:args,dyn-call:callee,dyn-call:dst,float:dst
+required+=,if:condition,int:dst,intrinsic:args,intrinsic:dst,invoke:args,invoke:callee,invoke:dst
+required+=,read:dst,read:place,slice-borrow:dst,slice-borrow:place,struct:dst,struct:fields
+required+=,tag-test-place:dst,tag-test-place:place,tag-test:dst,tag-test:place,text:dst,unary:dst
+required+=,unary:src,unit:dst,variant:dst,variant:fields,view-range:dst,view-range:end
+required+=,view-range:place,view-range:start
 referee() { perl tools/ir-effects-referee.pl "$1" "$compiler" "$2" --require "$required" "${inputs[@]}"; }
 mkdir "$work/real"
 referee tools/ir-effects.table "$work/real"
@@ -49,4 +58,11 @@ mutation read-move '/^op read /s/place:place-move-moving/place:place-observe/' '
 mutation assign-source '/^op assign /s/src:use/src:observe/' 'assign src:observe'
 mutation drop-place '/^op drop /s/place:place-write/place:place-observe/' 'drop place:place-observe'
 mutation tag-test-def '/^op tag-test-place /s/dst:def/dst:observe/' 'tag-test-place dst:observe'
-echo "ok ir-effects referee: real table agrees, 11 role mutations refused"
+mutation invoke-args '/^op invoke /s/args:uses/args:observe/' 'invoke args:observe'
+mutation dyncall-args '/^op dyn-call /s/args:uses/args:observe/' 'dyn-call args:observe'
+# Strengthening mutations: sound for the kernel, but the roles now tell them apart.
+mutation int-write '/^op int /s/dst:def/dst:place-write/' 'int dst:place-write'
+mutation binary-write '/^op binary /s/right:use/right:place-write/' 'binary right:place-write'
+mutation tag-test-loan '/^op tag-test-place /s/place:place-observe/place:place-loan/' 'tag-test-place place:place-loan'
+mutation drop-assign '/^op drop /s/place:place-write/place:place-observe/;/^op assign /s/src:use/src:observe/' 'drop place:place-observe'
+echo "ok ir-effects referee: real table agrees, 17 role mutations refused"
