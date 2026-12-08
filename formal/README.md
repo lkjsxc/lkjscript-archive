@@ -84,6 +84,26 @@ local probe cannot see partial moves (judged as writes), loans through
 or immediates; `tag`, `image-ref` and the depth-targeted branches have no
 producer instance in the inputs.
 
+`tools/ir-loan-model.pl` closes the `deref` gap with a small loan model,
+refereed the same way. On straight-line checked IR it tracks each loan's
+footprint (root local and path) and holders (moves, copies, projected leaves,
+aggregates, intrinsic and call results that can carry a reference, located by
+the table's operand roles). A loan lives until every holder is dropped or
+consumed, and while a loan reborrowed through one of its holders lives. Its
+probe inserts `borrow NEW shared|mut Q` for each earlier loan's place, its
+prefixes and sibling fields, so a loan reached only through a reference is
+seen at its owner; it also drops owned roots, and for owned arrays probes
+each slot, the whole array, a dynamic index, an out-of-bounds `field` and
+putting each moved-out value back into each slot. The `ir-effects-loans` suite
+requires agreement on every probe, refuses the model with any one rule removed
+(holder scope, deref chain, reference crossing, shared/shared, field split,
+dynamic index; pair carrying; slot moves, exact-slot refill, slot bounds), and
+checks source mutants (overlapping borrow, owner move, equal indices trapping
+R0003 on both engines, index-based or duplicate-leaf split, caller owner use,
+wrong declared input; reused, read or whole-borrowed moved slots). Fixtures
+for dynamic disjoint loans, pair transport and affine array slots run only on
+a compiler that admits them; otherwise their pinned refusal must hold.
+
 The transfer audit is part of the same gate. It compiles a small oracle from
 the checkout's actual `src/ir_text.lkj` reader and
 `src/check/kernel/spec_flow.lkj` fact transfer (no compiler rebuild). On admitted
