@@ -127,6 +127,9 @@ reused build. The client selects the initial and transition model functions in
 its own unit. It names the provider's constructor, reader, mutator and private
 abstraction function. The entry's direct-call graph must reach the three
 authenticated import slots. The provider's abstraction function stays private.
+Version 1 limits the provider to one source module. Its callable exports are
+exactly the three named operations. The selected source projection may also
+contain private helpers, private imports and structs without derives.
 
 ```rust
 const TRANSITION_LAW: &str = "v1 client::initial client::next 256 counter::make counter::read counter::increment counter::represent full";
@@ -141,10 +144,13 @@ The initial model maps every `u8` seed to a state in `0..=MAX`. On that domain
 the total source transition maps an `i64` to a pair `(bool, i64)`. The Boolean
 selects normal return or the named trap. The integer specifies the abstract
 post-state on either exit. The constructor must produce a related receiver for
-each seed. The private abstraction maps a shared reference to its state. An
-out-of-domain result excludes a physical representation. The reader must
-observe that state, and the mutator takes one exclusive reference and returns
-unit on success. Its post-state must satisfy the abstraction even on a trap.
+each seed. The private abstraction must map every physical representation into
+the declared domain, including values a client can produce through a writable
+field. An out-of-domain result refuses publication. The reader must observe
+that state, and the mutator takes one exclusive reference and returns unit on
+success. Its post-state must satisfy the abstraction even on a trap. The
+transition law describes calls to the mutator. A direct field write can change
+the receiver to another state in the domain.
 
 Replay interprets the authenticated selected bodies and their acyclic local
 callees. Every combination of the receiver's inline bool and u8 fields is

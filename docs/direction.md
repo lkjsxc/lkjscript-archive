@@ -37,9 +37,9 @@ Check units independently, retaining the active frontier. Prove each body's
 authority fits its declared ceiling. Keep whole-program checking and graph packs.
 Measure unit sizing and range facts. Add an IR seed or second target on demand.
 
-For finite owners, replay selected operations from every related state using the
-client's source model and the provider's private relation. Clients can require
-write exclusion on failure.
+For finite owners, require the provider's abstraction to cover every physical
+state and replay its exported operations against the client's source model.
+Clients can require write exclusion on failure.
 
 Keep source claims and checked instances labelled. Queries are bounded, edits are
 checked transactions and meaning comparisons use checked identities. Publish
