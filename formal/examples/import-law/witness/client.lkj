@@ -1,0 +1,66 @@
+use crate::counter::{make, read, increment};
+use crate::witness::{Key, compare, equal};
+
+fn key(index: u8) -> Key {
+    if index == 0u8 { Key::A } else if index == 1u8 { Key::B } else { Key::C }
+}
+
+fn pair_holds(a: u8, b: u8) -> bool {
+    let left = key(a);
+    let right = key(b);
+    let sign = compare(&left, &right);
+    let equivalent = equal(&left, &right);
+    sign >= -1i64 && sign <= 1i64 && compare(&right, &left) == -sign &&
+        (sign == 0i64) == equivalent && equivalent == (a == b)
+}
+
+fn triple_holds(a: u8, b: u8, c: u8) -> bool {
+    let left = key(a);
+    let middle = key(b);
+    let right = key(c);
+    compare(&left, &middle) > 0i64 || compare(&middle, &right) > 0i64 ||
+        compare(&left, &right) <= 0i64
+}
+
+fn key_indices(seed: u8) -> (u8, u8, u8) {
+    (seed / 9u8, seed / 3u8 % 3u8, seed % 3u8)
+}
+
+pub fn initial(seed: u8) -> i64 {
+    if seed < 27u8 {
+        let (a, b, c) = key_indices(seed);
+        if c == 0u8 && !pair_holds(a, b) { panic!("order pair"); }
+        if !triple_holds(a, b, c) { panic!("order triple"); }
+    }
+    seed as i64
+}
+
+pub fn next(count: i64) -> (bool, i64) {
+    if count < 256i64 { (true, count + 1i64) } else { (false, count) }
+}
+
+pub fn main(mut output: Stdout) {
+    let mut pairs = 0u8;
+    let mut pair_failures = 0u8;
+    let mut triples = 0u8;
+    let mut triple_failures = 0u8;
+    let mut seed = 0u8;
+    while seed < 27u8 {
+        let (a, b, c) = key_indices(seed);
+        if c == 0u8 {
+            pairs += 1u8;
+            if !pair_holds(a, b) { pair_failures += 1u8; }
+        }
+        triples += 1u8;
+        if !triple_holds(a, b, c) {
+            triple_failures += 1u8;
+            let _ = output.write(format!("triple {} {} {}\n", a, b, c).as_bytes());
+        }
+        seed += 1u8;
+    }
+    let mut counter = make(255u8);
+    increment(&mut counter);
+    assert_eq!(read(&counter), 256i64);
+    let _ = output.write(format!("pairs {} failed {} triples {} failed {}\n",
+        pairs, pair_failures, triples, triple_failures).as_bytes());
+}
