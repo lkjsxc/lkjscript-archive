@@ -5,6 +5,7 @@
 #[must_consume]
 struct Batch { entries: Vec<i64> }
 fn begin() -> Batch { Batch { entries: Vec::new() } }
+fn record(batch: Batch, v: i64) -> Batch { let Batch { entries } = batch; let mut entries = entries; entries.push(v); Batch { entries } }
 fn commit(batch: Batch, ledger: &mut Vec<i64>) { let Batch { entries } = batch; for e in entries { ledger.push(e); } }
 fn rollback(batch: Batch) { let Batch { entries } = batch; let _ = entries; }
 fn parse(word: &[u8]) -> Result<i64, i64> {
@@ -16,7 +17,7 @@ fn apply(text: &[u8], ledger: &mut Vec<i64>) -> Result<(), i64> {
     let mut batch = begin();
     for w in text.split(|b| *b == b' ') {
         match parse(w) {
-            Ok(v) => batch.entries.push(v),
+            Ok(v) => batch = record(batch, v),
             Err(e) => { rollback(batch); return Err(e); }
         }
     }
