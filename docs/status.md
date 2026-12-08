@@ -7,6 +7,8 @@
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
   [Specifications](language.md#function-specifications)
+- Source admission checks atomic unsigned and view-length preconditions at unconditional direct
+  calls and inherited trait postconditions at unconditional returns. [Specifications](language.md#function-specifications)
 - Track D proves literal `usize` return bounds, direct-call preconditions and
   constant indices into immutable slices under checked length guards.
   [Proof rules](ir.md#function-specifications)
